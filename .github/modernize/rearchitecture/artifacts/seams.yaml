@@ -1,0 +1,20 @@
+seams:
+  - id: "inmobiai-backend/src/main/java/pe/inmobiai/service/IAClientService.java:1"
+    description: "Spring Boot CRM calls the independent FastAPI AI service over HTTP."
+    source: inferred
+    cut_between:
+      migrated_side: backend-clientes-api
+      frozen_side: ai-score-api
+    protocol_shift: {from: rest-java-client, to: rest-fastapi}
+    frozen_side_rule: "ai-score-api contract and score response fields MUST NOT be changed without a versioned API change."
+    bridge_points:
+      - at: "ClienteController recalcular-score -> IAClientService.calcularScore"
+        from_form: "Cliente entity fields id, presupuesto, origen, etapa"
+        to_form: "ScoreClienteRequest JSON cliente_id, presupuesto, origen, etapa"
+        mapping_rule: "Map each source field by explicit name; preserve enum string values and map ScoreClienteResponse.score, nivel and explicacion back to Cliente."
+        edge_cases:
+          - "Null origen or etapa must be rejected explicitly before calling the AI service."
+          - "Invalid AI level must produce an explicit integration error, not silently default."
+        idempotency_retry: "Score recalculation may be retried because it updates the same client record."
+        fallback: "AI timeout must be surfaced as a retryable CRM error; do not overwrite an existing score."
+        must_preserve: true

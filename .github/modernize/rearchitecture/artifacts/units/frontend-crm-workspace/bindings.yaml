@@ -1,0 +1,9 @@
+unit: frontend-crm-workspace
+bindings:
+  - type: route-declaration
+    name: "React CRM routes"
+    source_loc: "inmobiai-frontend/src/App.tsx:16"
+    target: "Layout and CRM pages"
+    must_appear_in_target: true
+    notes: "Preserve existing navigation while adding role-aware visibility."
+runtime_config: []

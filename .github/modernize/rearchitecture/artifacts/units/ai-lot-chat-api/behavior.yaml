@@ -1,0 +1,27 @@
+unit: ai-lot-chat-api
+side_effects:
+  - source_loc: "inmobiai-ai-service/app/routers/chat_lotes.py:155"
+    effect: "May redirect a hot lead to a human advisor and expose deterministic signal."
+    must_preserve: true
+branches:
+  - source_loc: "inmobiai-ai-service/app/routers/chat_lotes.py:37"
+    condition: "Deterministic hot-intent phrase is detected."
+    behavior: "Force caliente classification and advisor redirection."
+    must_preserve: true
+  - source_loc: "inmobiai-ai-service/app/routers/chat_lotes.py:90"
+    condition: "LLM unavailable or response invalid."
+    behavior: "Use deterministic real-estate-only fallback."
+    must_preserve: true
+error_paths:
+  - source_loc: "inmobiai-ai-service/app/routers/chat_lotes.py:169"
+    trigger: "External model, network or JSON parsing failure."
+    outcome: "Return local rule-based answer."
+    contract: "Valid ChatLotesResponse"
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: "inmobiai-ai-service/app/routers/chat_lotes.py:151"
+    scope: "External model call; no database transaction."
+    isolation: "none"
+    must_preserve: true

@@ -1,0 +1,20 @@
+unit: ai-copilot-api
+side_effects: []
+branches:
+  - source_loc: "inmobiai-ai-service/app/routers/copiloto.py:20"
+    condition: "Question asks for prioritization or offering advice."
+    behavior: "Return commercial guidance and referenced client ids."
+    must_preserve: true
+error_paths:
+  - source_loc: "inmobiai-ai-service/app/models/schemas.py:52"
+    trigger: "Invalid copiloto request."
+    outcome: "FastAPI validation response."
+    contract: "HTTP 422"
+    must_preserve: true
+concurrency:
+  model: sync
+  tx_boundary:
+    source_loc: "inmobiai-ai-service/app/routers/copiloto.py:17"
+    scope: "Stateless response generation."
+    isolation: "none"
+    must_preserve: true

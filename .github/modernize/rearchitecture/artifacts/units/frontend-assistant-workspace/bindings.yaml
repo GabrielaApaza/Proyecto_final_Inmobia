@@ -1,0 +1,15 @@
+unit: frontend-assistant-workspace
+bindings:
+  - type: route-declaration
+    name: "React assistant routes and panels"
+    source_loc: "inmobiai-frontend/src/App.tsx:20"
+    target: "Conversaciones, Recomendador, PanelIA and assistant components"
+    must_appear_in_target: true
+    notes: "Keep internal copiloto separate from public lot chat."
+runtime_config:
+  - key: "VITE_AI_SERVICE_URL"
+    source_loc: "inmobiai-frontend/src/components/assistant/LotesChatSidebar.tsx:1"
+    source: env
+    default_value: "http://localhost:8000"
+    must_appear_in_target: true
+    notes: "AI service browser endpoint."

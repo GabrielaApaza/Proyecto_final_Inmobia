@@ -1,0 +1,7 @@
+unit: frontend-assistant-workspace
+commit: false
+candidate_splits:
+  - id: "inmobiai-frontend/src/components/assistant/LotesChatSidebar.tsx:1"
+    drivers: [concern_split, nfr_split]
+    rationale: "Public lot chat and internal commercial copiloto have different audiences, permissions and safety boundaries."
+    source_slice: {file: "inmobiai-frontend/src/components/assistant/LotesChatSidebar.tsx", lines: [1, 1]}

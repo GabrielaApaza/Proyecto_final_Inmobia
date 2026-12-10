@@ -1,0 +1,7 @@
+unit: frontend-crm-workspace
+commit: false
+candidate_splits:
+  - id: "inmobiai-frontend/src/lib/state/AppStateContext.tsx:35-65"
+    drivers: [data_ownership_split, reuse_split]
+    rationale: "Leads and visits share a demo context but will need independent server-backed lifecycle and authorization rules."
+    source_slice: {file: "inmobiai-frontend/src/lib/state/AppStateContext.tsx", lines: [35, 65]}

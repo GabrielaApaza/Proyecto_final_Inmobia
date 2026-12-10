@@ -1,0 +1,9 @@
+unit: ai-score-api
+bindings:
+  - type: route-declaration
+    name: "POST /api/v1/score-cliente"
+    source_loc: "inmobiai-ai-service/app/routers/lead_scoring.py:46"
+    target: "calcular_score"
+    must_appear_in_target: true
+    notes: "Router is included by app/main.py."
+runtime_config: []

@@ -1,0 +1,21 @@
+unit: frontend-assistant-workspace
+side_effects:
+  - source_loc: "inmobiai-frontend/src/lib/state/AppStateContext.tsx:31"
+    effect: "Counts assistant interactions for the workspace."
+    must_preserve: true
+  - source_loc: "inmobiai-frontend/src/components/assistant/LotesChatSidebar.tsx:1"
+    effect: "Sends lot-chat messages and displays classification/escalation."
+    must_preserve: true
+branches:
+  - source_loc: "inmobiai-frontend/src/lib/assistant/copilotoEngine.ts:8"
+    condition: "Question matches supported commercial intent."
+    behavior: "Return CRM-specific guidance; otherwise present supported-scope help."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: "inmobiai-frontend/src/components/assistant/LotesChatSidebar.tsx:1"
+    scope: "HTTP request to AI service and local UI state."
+    isolation: "none"
+    must_preserve: true

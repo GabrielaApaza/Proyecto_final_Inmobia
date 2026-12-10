@@ -1,0 +1,29 @@
+flows:
+  - name: in-memory-lead-capture
+    medium: static
+    key: "AppStateContext.leads"
+    writer:
+      unit: frontend-crm-workspace
+      source_loc: "inmobiai-frontend/src/lib/state/AppStateContext.tsx:36"
+    reader:
+      unit: frontend-assistant-workspace
+      source_loc: "inmobiai-frontend/src/lib/assistant/copilotoEngine.ts:24"
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Create a lead from the assistant and confirm it appears in CRM and copiloto context."
+    notes: "State is process-local and lost on refresh; persistent lead API is required for production."
+  - name: assistant-session
+    medium: static
+    key: "ChatLotesRequest.sesion_id"
+    writer:
+      unit: frontend-assistant-workspace
+      source_loc: "inmobiai-frontend/src/components/assistant/LotesChatSidebar.tsx:1"
+    reader:
+      unit: ai-lot-chat-api
+      source_loc: "inmobiai-ai-service/app/models/schemas.py:65"
+    pairing: dynamic-key
+    must_preserve: true
+    must_confirm: runtime
+    verification_hint: "Send two messages with the same session id and verify only that conversation history is applied."
+    notes: "The service currently receives the id but does not persist server-side session state."

@@ -1,0 +1,40 @@
+# Frontend
+inmobiai-frontend/node_modules/
+inmobiai-frontend/dist/
+
+# Backend
+inmobiai-backend/target/
+inmobiai-backend/.mvn/
+
+# AI service
+inmobiai-ai-service/.venv/
+inmobiai-ai-service/__pycache__/
+inmobiai-ai-service/app/**/__pycache__/
+.venv/
+
+# OS / editors
+.DS_Store
+.vscode/
+*.log
+*.mv.db
+*.trace.db
+
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Cachés y archivos generados de Python
+**/.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage*

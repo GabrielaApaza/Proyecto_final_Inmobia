@@ -1,0 +1,15 @@
+unit: backend-clientes-api
+bindings:
+  - type: annotation
+    name: "@RestController + @RequestMapping(/api/v1/clientes)"
+    source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:12"
+    target: "ClienteController"
+    must_appear_in_target: true
+    notes: "Spring component scan exposes the CRM routes."
+runtime_config:
+  - key: "inmobiai.ai-service.base-url"
+    source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/service/IAClientService.java:18"
+    source: env
+    default_value: "http://localhost:8000"
+    must_appear_in_target: true
+    notes: "AI service bridge destination."

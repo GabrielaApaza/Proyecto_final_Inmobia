@@ -1,0 +1,9 @@
+unit: frontend-auth
+bindings:
+  - type: route-declaration
+    name: "React route /login"
+    source_loc: "inmobiai-frontend/src/App.tsx:14"
+    target: "Login"
+    must_appear_in_target: true
+    notes: "Must become the boundary for authenticated role-aware navigation."
+runtime_config: []

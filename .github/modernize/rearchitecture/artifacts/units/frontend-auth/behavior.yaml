@@ -1,0 +1,15 @@
+unit: frontend-auth
+side_effects: []
+branches:
+  - source_loc: "inmobiai-frontend/src/pages/Login.tsx:72"
+    condition: "Login form submitted."
+    behavior: "Navigate to dashboard without server authentication in current demo."
+    must_preserve: false
+error_paths: []
+concurrency:
+  model: sync
+  tx_boundary:
+    source_loc: "inmobiai-frontend/src/pages/Login.tsx:72"
+    scope: "No persistent operation."
+    isolation: "none"
+    must_preserve: true

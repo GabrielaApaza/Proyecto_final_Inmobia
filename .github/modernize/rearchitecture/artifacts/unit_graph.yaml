@@ -1,0 +1,153 @@
+units:
+  - name: backend-clientes-api
+    trigger: api
+    trigger_detail: "REST /api/v1/clientes"
+    source_anchors:
+      - path: inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java
+        line: 13
+    exported_signature:
+      - method: "GET /api/v1/clientes -> List<Cliente>"
+        source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:25"
+        stability: must_preserve
+      - method: "GET /api/v1/clientes/{id} -> Cliente"
+        source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:30"
+        stability: must_preserve
+      - method: "POST /api/v1/clientes -> Cliente"
+        source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:36"
+        stability: must_preserve
+      - method: "POST /api/v1/clientes/{id}/recalcular-score -> Cliente"
+        source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:45"
+        stability: must_preserve
+    dynamic_entrypoints:
+      - target: "pe.inmobiai.controller.ClienteController"
+        mechanism: annotation-scan
+        source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:12"
+    depends_on:
+      - unit: ai-score-api
+        via: "IAClientService.calcularScore"
+    shared_refs:
+      - module: crm-domain-models
+        used_fields: [Cliente, Usuario, Proyecto]
+
+  - name: ai-score-api
+    trigger: api
+    trigger_detail: "POST /api/v1/score-cliente"
+    source_anchors:
+      - path: inmobiai-ai-service/app/routers/lead_scoring.py
+        line: 46
+    exported_signature:
+      - method: "POST /api/v1/score-cliente -> ScoreClienteResponse"
+        source_loc: "inmobiai-ai-service/app/routers/lead_scoring.py:46"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []
+
+  - name: ai-recommendations-api
+    trigger: api
+    trigger_detail: "POST /api/v1/recomendaciones"
+    source_anchors:
+      - path: inmobiai-ai-service/app/routers/recomendador.py
+        line: 1
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []
+
+  - name: ai-conversation-analysis-api
+    trigger: api
+    trigger_detail: "POST /api/v1/analizar-conversacion"
+    source_anchors:
+      - path: inmobiai-ai-service/app/routers/conversaciones.py
+        line: 26
+    exported_signature:
+      - method: "POST /api/v1/analizar-conversacion -> AnalisisConversacionResponse"
+        source_loc: "inmobiai-ai-service/app/routers/conversaciones.py:26"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []
+
+  - name: ai-copilot-api
+    trigger: api
+    trigger_detail: "POST /api/v1/copiloto"
+    source_anchors:
+      - path: inmobiai-ai-service/app/routers/copiloto.py
+        line: 17
+    exported_signature:
+      - method: "POST /api/v1/copiloto -> CopilotoResponse"
+        source_loc: "inmobiai-ai-service/app/routers/copiloto.py:17"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []
+
+  - name: ai-lot-chat-api
+    trigger: api
+    trigger_detail: "POST /api/v1/chat-lotes"
+    source_anchors:
+      - path: inmobiai-ai-service/app/routers/chat_lotes.py
+        line: 151
+    exported_signature:
+      - method: "POST /api/v1/chat-lotes -> ChatLotesResponse"
+        source_loc: "inmobiai-ai-service/app/routers/chat_lotes.py:151"
+        stability: must_preserve
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: real-estate-knowledge-base
+        used_fields: [EMPRESA, PROYECTOS, PLANES_PAGO]
+
+  - name: frontend-auth
+    trigger: page
+    trigger_detail: "GET /login"
+    source_anchors:
+      - path: inmobiai-frontend/src/pages/Login.tsx
+        line: 4
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []
+
+  - name: frontend-crm-workspace
+    trigger: page
+    trigger_detail: "GET /, /clientes, /clientes/:id, /proyectos, /oportunidades"
+    source_anchors:
+      - path: inmobiai-frontend/src/App.tsx
+        line: 14
+      - path: inmobiai-frontend/src/components/Layout.tsx
+        line: 80
+      - path: inmobiai-frontend/src/lib/state/AppStateContext.tsx
+        line: 35
+    exported_signature: []
+    dynamic_entrypoints:
+      - target: "Layout"
+        mechanism: convention
+        source_loc: "inmobiai-frontend/src/App.tsx:16"
+    depends_on:
+      - unit: backend-clientes-api
+        via: "future persisted CRM integration; currently mock/in-memory"
+    shared_refs:
+      - module: crm-domain-models
+        used_fields: [Cliente, Proyecto]
+
+  - name: frontend-assistant-workspace
+    trigger: page
+    trigger_detail: "GET /conversaciones, /recomendador, /ia, assistant panels"
+    source_anchors:
+      - path: inmobiai-frontend/src/pages/Conversaciones.tsx
+        line: 1
+      - path: inmobiai-frontend/src/components/assistant/LotesChatSidebar.tsx
+        line: 1
+      - path: inmobiai-frontend/src/lib/assistant/copilotoEngine.ts
+        line: 1
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: ai-lot-chat-api
+        via: "chat-lotes"
+      - unit: ai-copilot-api
+        via: "copiloto"
+    shared_refs:
+      - module: real-estate-knowledge-base
+        used_fields: [EMPRESA, PROYECTOS, PLANES_PAGO]

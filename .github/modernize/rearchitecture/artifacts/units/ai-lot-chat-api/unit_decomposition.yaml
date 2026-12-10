@@ -1,0 +1,7 @@
+unit: ai-lot-chat-api
+commit: false
+candidate_splits:
+  - id: "inmobiai-ai-service/app/routers/chat_lotes.py:37-89"
+    drivers: [concern_split, nfr_split]
+    rationale: "Deterministic safety and lead-intent rules should be independently testable from provider-backed response generation."
+    source_slice: {file: "inmobiai-ai-service/app/routers/chat_lotes.py", lines: [37, 89]}

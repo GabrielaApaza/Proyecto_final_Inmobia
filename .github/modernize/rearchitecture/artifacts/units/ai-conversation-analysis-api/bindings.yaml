@@ -1,0 +1,9 @@
+unit: ai-conversation-analysis-api
+bindings:
+  - type: route-declaration
+    name: "POST /api/v1/analizar-conversacion"
+    source_loc: "inmobiai-ai-service/app/routers/conversaciones.py:26"
+    target: "analizar"
+    must_appear_in_target: true
+    notes: "Conversation analysis endpoint."
+runtime_config: []

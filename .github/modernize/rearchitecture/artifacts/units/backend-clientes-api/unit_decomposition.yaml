@@ -1,0 +1,7 @@
+unit: backend-clientes-api
+commit: false
+candidate_splits:
+  - id: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:36-54"
+    drivers: [concern_split, data_ownership_split]
+    rationale: "Client CRUD and lead enrichment currently share one controller; persistent lead interactions and score orchestration may evolve independently."
+    source_slice: {file: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java", lines: [36, 54]}

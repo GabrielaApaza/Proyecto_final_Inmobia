@@ -1,0 +1,15 @@
+unit: ai-lot-chat-api
+bindings:
+  - type: route-declaration
+    name: "POST /api/v1/chat-lotes"
+    source_loc: "inmobiai-ai-service/app/routers/chat_lotes.py:151"
+    target: "chat_lotes"
+    must_appear_in_target: true
+    notes: "Public lot assistant endpoint."
+runtime_config:
+  - key: "XAI_API_KEY"
+    source_loc: "inmobiai-ai-service/app/services/xai_client.py:21"
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Optional external model credential; local fallback must remain functional."

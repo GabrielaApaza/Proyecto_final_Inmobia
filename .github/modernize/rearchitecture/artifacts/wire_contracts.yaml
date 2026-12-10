@@ -1,0 +1,49 @@
+contracts:
+  - name: clientes-rest
+    unit: backend-clientes-api
+    type: rest
+    stability: must_preserve
+    source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:15"
+    contract:
+      method: "GET|POST"
+      path: "/api/v1/clientes[/{id}]"
+      request: "Cliente JSON for POST; id path parameter for GET"
+      response: "Cliente JSON; 404 when id is absent"
+      error: "HTTP 404 for missing client"
+      auth: "Spring Security roles ADMINISTRADOR, GERENTE, ASESOR"
+    target_contract:
+      method: "Keep REST paths and JSON field names while adding authenticated role checks."
+      notes: "CLIENTE must not inherit internal CRM list/create access."
+    semantic_divergence: []
+  - name: score-rest
+    unit: ai-score-api
+    type: rest
+    stability: must_preserve
+    source_loc: "inmobiai-ai-service/app/routers/lead_scoring.py:46"
+    contract:
+      method: "POST"
+      path: "/api/v1/score-cliente"
+      request: "ScoreClienteRequest"
+      response: "ScoreClienteResponse"
+      error: "Validation errors from FastAPI/Pydantic"
+      auth: "Internal service call from backend"
+    target_contract:
+      method: "POST /api/v1/score-cliente with existing request/response schema."
+      notes: "Score remains bounded 0..100 and levels ALTA/MEDIA/BAJA."
+    semantic_divergence: []
+  - name: lot-chat-rest
+    unit: ai-lot-chat-api
+    type: rest
+    stability: frozen
+    source_loc: "inmobiai-ai-service/app/routers/chat_lotes.py:151"
+    contract:
+      method: "POST"
+      path: "/api/v1/chat-lotes"
+      request: "mensaje, historial, optional sesion_id"
+      response: "respuesta, clasificacion, redirigir_asesor, motivo, senal_detectada"
+      error: "Fallback deterministic response on missing LLM configuration or provider failure"
+      auth: "Public assistant flow; must expose only real-estate knowledge"
+    target_contract:
+      method: "Preserve ChatLotesResponse and enforce domain refusal before/around model output."
+      notes: "Never answer general questions or invent Araca projects, prices, payment terms or legal conditions."
+    semantic_divergence: []

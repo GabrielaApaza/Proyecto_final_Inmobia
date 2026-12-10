@@ -1,0 +1,31 @@
+modules:
+  - name: crm-domain-models
+    kind: dto
+    source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/model/Cliente.java:20"
+    used_by_units: [backend-clientes-api, frontend-crm-workspace]
+    fields:
+      - name: Cliente
+        type: "pe.inmobiai.model.Cliente"
+      - name: Usuario
+        type: "pe.inmobiai.model.Usuario"
+      - name: Proyecto
+        type: "pe.inmobiai.model.Proyecto"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "The entities are the current persistence contract shared by CRM surfaces."
+  - name: real-estate-knowledge-base
+    kind: config
+    source_loc: "inmobiai-ai-service/app/data/conocimiento_lotes.py:13"
+    used_by_units: [ai-lot-chat-api, frontend-assistant-workspace]
+    fields:
+      - name: EMPRESA
+        type: "dict[str, str]"
+      - name: PROYECTOS
+        type: "list[dict[str, object]]"
+      - name: PLANES_PAGO
+        type: "list[dict[str, object]]"
+    god_class: false
+    split_candidate: true
+    migration_strategy: wrap
+    notes: "Duplicated frontend/backend knowledge is a drift risk; expose a canonical read contract before expanding chatbot capabilities."

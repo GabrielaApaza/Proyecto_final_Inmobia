@@ -1,0 +1,9 @@
+unit: ai-copilot-api
+bindings:
+  - type: route-declaration
+    name: "POST /api/v1/copiloto"
+    source_loc: "inmobiai-ai-service/app/routers/copiloto.py:17"
+    target: "preguntar_copiloto"
+    must_appear_in_target: true
+    notes: "This is an internal commercial assistant surface."
+runtime_config: []

@@ -1,0 +1,260 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Poppins:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Neutrales cálidos con tono vinoso para una experiencia inmobiliaria editorial. */
+  --color-ink-950: #14090d;
+  --color-ink-900: #241218;
+  --color-ink-800: #3a2027;
+  --color-ink-700: #5d4249;
+  --color-ink-600: #725960;
+  --color-ink-500: #6b555d;
+  --color-ink-400: #735d64;
+  --color-ink-300: #7d6770;
+  --color-ink-200: #ddd1d4;
+  --color-ink-100: #eadfe2;
+  --color-ink-50: #faf6f7;
+
+  /* Granate y rojo vino como identidad principal. */
+  --color-brand-900: #210710;
+  --color-brand-800: #350919;
+  --color-brand-700: #5a1024;
+  --color-brand-600: #7a1730;
+  --color-brand-500: #941f3d;
+  --color-brand-400: #b33d5b;
+  --color-brand-300: #d67a8d;
+  --color-brand-200: #edbdc6;
+  --color-brand-100: #f3dde1;
+  --color-brand-50: #faf2f3;
+
+  /* Rosa rubí suave como acento elegante. */
+  --color-gold-900: #4c1f2c;
+  --color-gold-800: #632a39;
+  --color-gold-700: #773646;
+  --color-gold-600: #8d4555;
+  --color-gold-500: #c98996;
+  --color-gold-400: #ddaab3;
+  --color-gold-300: #ecc9ce;
+  --color-gold-200: #f3dde1;
+  --color-gold-100: #f8edf0;
+  --color-gold-50: #fdf8f9;
+
+  --color-signal-amber: #a3660f;
+  --color-signal-amber-bg: #fbf0dd;
+  --color-signal-green: #157a4c;
+  --color-signal-green-bg: #e5f5ec;
+  --color-signal-red: #b13a24;
+  --color-signal-red-bg: #fbeae5;
+
+  --shadow-panel: 0 1px 2px rgba(42, 7, 17, 0.05), 0 10px 28px -18px rgba(42, 7, 17, 0.28);
+  --shadow-elevated: 0 18px 42px -18px rgba(42, 7, 17, 0.38), 0 3px 10px -3px rgba(42, 7, 17, 0.14);
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+:root[data-theme="dark"] {
+  --color-ink-950: #f7f7f8;
+  --color-ink-900: #f1f2f3;
+  --color-ink-800: #d9dce0;
+  --color-ink-700: #c2c6cb;
+  --color-ink-600: #adb2b8;
+  --color-ink-500: #c4c8ce;
+  --color-ink-400: #b8bdc4;
+  --color-ink-300: #adb3bb;
+  --color-ink-200: #41464c;
+  --color-ink-100: #34393e;
+  --color-ink-50: #1b1e21;
+  --color-brand-900: #17191c;
+  --color-brand-800: #202329;
+  --color-brand-700: #2a2e34;
+  --color-brand-600: #383d44;
+  --color-brand-500: #4a5058;
+  --color-brand-400: #5d646c;
+  --color-brand-300: #777f87;
+  --color-brand-200: #abb0b5;
+  --color-brand-100: #30343a;
+  --color-brand-50: #262a2f;
+  color-scheme: dark;
+}
+
+body {
+  background:
+    radial-gradient(circle at 88% -10%, rgba(199, 167, 92, 0.11), transparent 32rem),
+    radial-gradient(circle at 8% 100%, rgba(238, 230, 211, 0.42), transparent 28rem),
+    var(--color-ink-50);
+  color: var(--color-ink-900);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+:root[data-theme="dark"] body {
+  background:
+    radial-gradient(circle at 88% -10%, rgba(153, 80, 97, 0.08), transparent 32rem),
+    radial-gradient(circle at 12% 100%, rgba(255, 255, 255, 0.025), transparent 30rem),
+    #1b1e21;
+}
+
+:root[data-theme="dark"] .bg-white,
+:root[data-theme="dark"] .bg-white\/95,
+:root[data-theme="dark"] .bg-white\/90,
+:root[data-theme="dark"] .bg-white\/85,
+:root[data-theme="dark"] .bg-white\/80 {
+  background-color: #25292d;
+}
+
+:root[data-theme="dark"] .bg-white\/70,
+:root[data-theme="dark"] .bg-white\/60,
+:root[data-theme="dark"] .bg-white\/50 {
+  background-color: #25292d;
+}
+
+:root[data-theme="dark"] [class*="text-brand-100"] {
+  color: #f0f2f4;
+}
+
+:root[data-theme="dark"] [class*="text-brand-200"] {
+  color: #d3d7dc;
+}
+
+:root[data-theme="dark"] [class*="text-brand-300"] {
+  color: #bbc1c8;
+}
+
+:root[data-theme="dark"] [class*="text-brand-400"] {
+  color: #aab1b9;
+}
+
+:root[data-theme="dark"] [class*="text-brand-500"],
+:root[data-theme="dark"] [class*="text-brand-600"],
+:root[data-theme="dark"] [class*="text-brand-700"] {
+  color: #d3d7dc;
+}
+
+:root[data-theme="dark"] [class*="text-ink-100"] {
+  color: #e6e9ec;
+}
+
+:root[data-theme="dark"] [class~="bg-[#fffdf8]"],
+:root[data-theme="dark"] [class~="bg-[#fbfaf7]"],
+:root[data-theme="dark"] [class~="bg-[#f7f4ed]"],
+:root[data-theme="dark"] [class~="bg-[#eee9df]"],
+:root[data-theme="dark"] [class~="bg-[#eee8dc]"] {
+  background-color: #25292d;
+}
+
+.auth-architecture {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    linear-gradient(145deg, rgba(23, 25, 28, 0.99), rgba(55, 59, 64, 0.96)),
+    radial-gradient(circle at 76% 18%, rgba(214, 122, 141, 0.12), transparent 18rem);
+}
+
+.auth-architecture::before {
+  content: "";
+  position: absolute;
+  inset: 18% -8% -10% 18%;
+  z-index: -1;
+  opacity: 0.5;
+  background:
+    linear-gradient(135deg, transparent 49.6%, rgba(235, 220, 174, 0.28) 50%, transparent 50.4%) 0 0 / 92px 92px,
+    linear-gradient(45deg, transparent 49.6%, rgba(255, 255, 255, 0.12) 50%, transparent 50.4%) 0 0 / 92px 92px;
+  transform: perspective(600px) rotateX(58deg) rotateZ(-12deg);
+}
+
+.auth-architecture::after {
+  content: "";
+  position: absolute;
+  right: 10%;
+  bottom: 13%;
+  width: 220px;
+  height: 150px;
+  z-index: -1;
+  border: 1px solid rgba(235, 220, 174, 0.34);
+  border-bottom: 0;
+  transform: skewY(-17deg) rotate(-1deg);
+  box-shadow: 0 -18px 0 -17px rgba(235, 220, 174, 0.5), 24px -26px 0 -23px rgba(235, 220, 174, 0.45);
+}
+
+.portal-shell {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(223, 202, 142, 0.2), transparent 22rem),
+    linear-gradient(135deg, #f7f3ea 0%, #f8f6f1 52%, #f1ede3 100%);
+}
+
+button, input {
+  font-family: inherit;
+}
+
+/* Base legible para CRM y portal: evita que labels y controles queden pequeños. */
+button, input, select, textarea {
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 640px) {
+  body {
+    font-size: 16px;
+  }
+}
+
+* {
+  border-color: var(--color-ink-100);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-ink-200);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.9); opacity: 0.55; }
+  70% { transform: scale(1.55); opacity: 0; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+.animate-pulse-ring {
+  animation: pulse-ring 2.2s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+
+@keyframes wave-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.animate-wave-bar {
+  animation: wave-bar 1s ease-in-out infinite;
+  transform-origin: center;
+}
+
+/* Utilidades de entrada, usadas por los paneles flotantes (asistente de voz, chat de lotes) */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slide-in-from-left { from { transform: translateX(-12px); } to { transform: translateX(0); } }
+@keyframes slide-in-from-bottom { from { transform: translateY(14px); } to { transform: translateY(0); } }
+@keyframes scale-in { from { transform: scale(0.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+.animate-in { animation-duration: 220ms; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); animation-fill-mode: both; }
+.fade-in { animation-name: fade-in; }
+.slide-in-from-left-2 { animation-name: slide-in-from-left, fade-in; }
+.slide-in-from-bottom-3 { animation-name: slide-in-from-bottom, fade-in; }
+.zoom-in-95 { animation-name: scale-in; }

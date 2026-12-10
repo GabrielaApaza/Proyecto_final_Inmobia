@@ -1,0 +1,20 @@
+unit: ai-conversation-analysis-api
+side_effects: []
+branches:
+  - source_loc: "inmobiai-ai-service/app/routers/conversaciones.py:44"
+    condition: "Keywords indicate high, medium or low purchase intent."
+    behavior: "Return Alta, Media or Baja intention."
+    must_preserve: true
+error_paths:
+  - source_loc: "inmobiai-ai-service/app/models/schemas.py:39"
+    trigger: "Invalid channel or text payload shape."
+    outcome: "FastAPI validation response."
+    contract: "HTTP 422"
+    must_preserve: true
+concurrency:
+  model: sync
+  tx_boundary:
+    source_loc: "inmobiai-ai-service/app/routers/conversaciones.py:26"
+    scope: "Pure text analysis; no transaction."
+    isolation: "none"
+    must_preserve: true

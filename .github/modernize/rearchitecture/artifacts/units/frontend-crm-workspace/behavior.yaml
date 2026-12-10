@@ -1,0 +1,21 @@
+unit: frontend-crm-workspace
+side_effects:
+  - source_loc: "inmobiai-frontend/src/lib/state/AppStateContext.tsx:40"
+    effect: "Stores newly captured leads in in-memory state and avoids duplicate phone numbers."
+    must_preserve: true
+  - source_loc: "inmobiai-frontend/src/lib/state/AppStateContext.tsx:59"
+    effect: "Stores scheduled visits in in-memory state."
+    must_preserve: true
+branches:
+  - source_loc: "inmobiai-frontend/src/lib/state/AppStateContext.tsx:51"
+    condition: "Lead phone already exists in session state."
+    behavior: "Do not add a duplicate lead."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: sync
+  tx_boundary:
+    source_loc: "inmobiai-frontend/src/lib/state/AppStateContext.tsx:35"
+    scope: "React state update only."
+    isolation: "none"
+    must_preserve: true

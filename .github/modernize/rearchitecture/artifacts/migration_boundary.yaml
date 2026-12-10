@@ -1,0 +1,38 @@
+user_intent:
+  raw_request: "Ejecutar el proyecto, conservar lo bien organizado, mejorar arquitectura CRM, leads, separación administrador/cliente y restringir/mejorar chatbots para la inmobiliaria."
+  inferred_acceptance:
+    - "Existing frontend, backend and AI services remain independently runnable."
+    - "CRM architecture has a clear place for persistent leads and role-specific access."
+    - "Chat assistants answer only about Araca Inmobiliaria real-estate operations."
+    - "Existing project and client behavior is not removed without evidence."
+  cleanup_required: false
+strategy: phased
+runtime_reachable:
+  - inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java
+  - inmobiai-backend/src/main/java/pe/inmobiai/config/SecurityConfig.java
+  - inmobiai-frontend/src/lib/state/AppStateContext.tsx
+  - inmobiai-ai-service/app/routers/chat_lotes.py
+must_rewrite:
+  - path: inmobiai-backend/src/main/java/pe/inmobiai/config/SecurityConfig.java
+    reason: "Role rules exist but JWT authentication is explicitly pending."
+  - path: inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java
+    reason: "CRM entrypoint is the smallest backend boundary for lead/client persistence and role separation."
+  - path: inmobiai-frontend/src/lib/state/AppStateContext.tsx
+    reason: "New leads and visits currently disappear on refresh and are not shared with backend CRM."
+  - path: inmobiai-ai-service/app/routers/chat_lotes.py
+    reason: "Public chatbot must enforce a hard real-estate-only boundary and stable refusal behavior."
+copy_as_is:
+  - inmobiai-backend/src/main/java/pe/inmobiai/model/Proyecto.java
+  - inmobiai-backend/src/main/java/pe/inmobiai/model/Usuario.java
+  - inmobiai-ai-service/app/data/conocimiento_lotes.py
+legacy_allowed_to_remain:
+  - inmobiai-frontend/src/data/mockData.ts
+  - inmobiai-frontend/src/lib/assistant/copilotoEngine.ts
+defer_cleanup:
+  - "Replace duplicated frontend/AI commercial data with a canonical catalog API after the CRM contracts are implemented."
+  - "Introduce versioned database migrations instead of ddl-auto update after the first persistent lead schema is agreed."
+full_rewrite_reason: null
+implementation_rule: >
+  Implement only must_rewrite plus required adjacent DTO/repository/auth files. Do not infer
+  scope from all source anchors. Preserve existing routes and UI while introducing persistence and
+  explicit role boundaries incrementally.

@@ -1,0 +1,9 @@
+unit: ai-recommendations-api
+bindings:
+  - type: route-declaration
+    name: "recomendador router included under /api/v1"
+    source_loc: "inmobiai-ai-service/app/main.py:28"
+    target: "recomendador.router"
+    must_appear_in_target: true
+    notes: "Existing route wiring must remain discoverable."
+runtime_config: []

@@ -1,0 +1,71 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: inmobiai-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: inmobiai
+      POSTGRES_USER: inmobiai
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    ports:
+      - "5432:5432"
+    volumes:
+      - inmobiai-db-data:/var/lib/postgresql/data
+
+  ai-service:
+    build: ./inmobiai-ai-service
+    container_name: inmobiai-ai-service
+    restart: unless-stopped
+    environment:
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      XAI_MODEL: ${XAI_MODEL:-grok-4-fast-non-reasoning}
+    ports:
+      - "8000:8000"
+
+  backend:
+    build: ./inmobiai-backend
+    container_name: inmobiai-backend
+    restart: unless-stopped
+    depends_on:
+      - db
+      - ai-service
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: inmobiai
+      DB_USER: inmobiai
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      AI_SERVICE_URL: http://ai-service:8000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      ARACA_ADVISOR_INVITE_CODE: ${ARACA_ADVISOR_INVITE_CODE:-}
+      WHATSAPP_META_TOKEN: ${WHATSAPP_META_TOKEN:-}
+      WHATSAPP_META_APP_SECRET: ${WHATSAPP_META_APP_SECRET:-}
+      WHATSAPP_META_PHONE_NUMBER_ID: ${WHATSAPP_META_PHONE_NUMBER_ID:-}
+      WHATSAPP_META_GRAPH_API_VERSION: ${WHATSAPP_META_GRAPH_API_VERSION:-v22.0}
+      WHATSAPP_META_VERIFY_TOKEN: ${WHATSAPP_META_VERIFY_TOKEN:-}
+      WHATSAPP_ADVISOR_BY_AD_ID: ${WHATSAPP_ADVISOR_BY_AD_ID:-}
+      WHATSAPP_ADVISOR_BY_PHONE_NUMBER_ID: ${WHATSAPP_ADVISOR_BY_PHONE_NUMBER_ID:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_WHATSAPP_FROM: ${TWILIO_WHATSAPP_FROM:-whatsapp:+14155238886}
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ./inmobiai-frontend
+      args:
+          VITE_AI_SERVICE_URL: ${VITE_AI_SERVICE_URL:-}
+          VITE_BACKEND_URL: ${VITE_BACKEND_URL:-}
+    container_name: inmobiai-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  inmobiai-db-data:

@@ -1,0 +1,26 @@
+unit: backend-clientes-api
+side_effects:
+  - source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:38"
+    effect: "Persists a new Cliente through ClienteRepository."
+    must_preserve: true
+  - source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:50"
+    effect: "Persists recalculated score, level and explanation."
+    must_preserve: true
+branches:
+  - source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:31"
+    condition: "Requested client id exists."
+    behavior: "Return HTTP 200 with client; otherwise HTTP 404."
+    must_preserve: true
+error_paths:
+  - source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:31"
+    trigger: "Unknown client id."
+    outcome: "Return empty 404 response."
+    contract: "HTTP 404"
+    must_preserve: true
+concurrency:
+  model: sync
+  tx_boundary:
+    source_loc: "inmobiai-backend/src/main/java/pe/inmobiai/controller/ClienteController.java:36"
+    scope: "Repository save operation; no explicit transaction declared."
+    isolation: "database default"
+    must_preserve: true
