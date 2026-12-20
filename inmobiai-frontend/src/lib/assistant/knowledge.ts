@@ -1,7 +1,4 @@
-import { empresa, planesPago, proyectos } from "@/data/mockData";
-
-const PROYECTOS_APROBADOS_CHAT = new Set(["Residencial San Isidro", "El Naranjal"]);
-const proyectosAprobados = proyectos.filter((proyecto) => PROYECTOS_APROBADOS_CHAT.has(proyecto.nombre));
+import { empresa, planesPago, proyectos as proyectosAprobados } from "@/lib/catalogo";
 
 export function fmtSoles(n: number) {
   return new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN", maximumFractionDigits: 0 }).format(n);
@@ -12,7 +9,7 @@ export function describirProyecto(nombre: string): string {
   if (!p) return "";
   const disponibilidad =
     p.estado === "Últimos lotes"
-      ? `quedan solo ${p.unidadesDisponibles} lotes disponibles`
+      ? `quedan solo ${p.unidadesDisponibles} lotes`
       : `hay ${p.unidadesDisponibles} lotes disponibles en preventa`;
   return `${p.nombre} está en ${p.ubicacion}. Los lotes van de ${p.loteMinM2} a ${p.loteMaxM2} metros cuadrados, desde ${fmtSoles(
     p.precioDesde

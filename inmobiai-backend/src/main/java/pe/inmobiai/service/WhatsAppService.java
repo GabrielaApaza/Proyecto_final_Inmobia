@@ -144,7 +144,7 @@ public class WhatsAppService {
             String emailUsuario,
             boolean puedeVerTodas
     ) {
-        return conversaciones.findByCanalOrderByUltimaActividadDesc("WHATSAPP").stream()
+        return conversaciones.findByCanalInOrderByUltimaActividadDesc(List.of("WHATSAPP", "CHAT_IA")).stream()
                 .filter(conversacion -> !"ARCHIVADA".equals(conversacion.getEstado()))
                 .filter(conversacion -> puedeVerTodas || esAsesorAsignado(conversacion, emailUsuario))
                 .map(this::convertirConversacion)
@@ -173,6 +173,7 @@ public class WhatsAppService {
         return new WhatsAppDtos.ConversationResponse(
                 conversacion.getId(),
                 cliente == null ? null : cliente.getId(),
+                conversacion.getCanal(),
                 cliente == null ? "Contacto WhatsApp" : cliente.getNombre(),
                 cliente == null ? "" : cliente.getTelefono(),
                 conversacion.getUsuario() == null ? null : conversacion.getUsuario().getNombre(),

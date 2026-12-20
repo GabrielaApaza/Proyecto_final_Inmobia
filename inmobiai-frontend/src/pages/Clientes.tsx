@@ -1,23 +1,13 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Panel, PageHeader, ScoreBar, StageBadge, ScoreBadge, fmtMoney } from "@/components/ui";
-import { useAuth } from "@/lib/auth/AuthContext";
-import { BACKEND_URL } from "@/lib/api";
+import { Panel, PageHeader, ScoreBar, StageBadge, ScoreBadge, EstadoConsulta, fmtMoney } from "@/components/ui";
+import { useApi } from "@/lib/hooks/useApi";
+import { fmtHace } from "@/lib/formato";
+import type { ClienteApi, EtapaApi } from "@/types/crm";
 
-interface ClienteApi {
-  id: number;
-  nombre: string;
-  telefono: string;
-  presupuesto: number | null;
-  etapa: "PROSPECTO" | "CONTACTADO" | "VISITA_AGENDADA" | "RESERVA" | "CLIENTE";
-  scoreIA: number | null;
-  nivelScore: "ALTA" | "MEDIA" | "BAJA" | null;
-  ultimaInteraccion: string | null;
-  asesor: { nombre: string } | null;
-  proyectoInteres: { nombre: string } | null;
-}
+type Filtro = "Todos" | EtapaApi;
 
-const etapaLabel: Record<ClienteApi["etapa"], string> = {
+const etapaLabel: Record<EtapaApi, string> = {
   PROSPECTO: "Prospecto",
   CONTACTADO: "Contactado",
   VISITA_AGENDADA: "Visita agendada",
@@ -25,103 +15,209 @@ const etapaLabel: Record<ClienteApi["etapa"], string> = {
   CLIENTE: "Cliente",
 };
 
-const etapas = ["Todos", "Prospecto", "Contactado", "Visita agendada", "Reserva", "Cliente"] as const;
+const etapas: { value: Filtro; label: string }[] = [
+  { value: "Todos", label: "Todos" },
+  { value: "PROSPECTO", label: "Prospecto" },
+  { value: "CONTACTADO", label: "Contactado" },
+  { value: "VISITA_AGENDADA", label: "Visita agendada" },
+  { value: "RESERVA", label: "Reserva" },
+  { value: "CLIENTE", label: "Cliente" },
+];
+
+const CLIENTES_VACIOS: ClienteApi[] = [];
+
+function mostrarInteraccion(valor: string | null) {
+  if (!valor) return "Sin actividad registrada";
+  return fmtHace(valor) || valor;
+}
 
 export default function Clientes() {
-  const [filtro, setFiltro] = useState<(typeof etapas)[number]>("Todos");
-  const [clientes, setClientes] = useState<ClienteApi[]>([]);
-  const [error, setError] = useState("");
-  const [cargando, setCargando] = useState(true);
+  const [filtro, setFiltro] = useState<Filtro>("Todos");
+  const [busqueda, setBusqueda] = useState("");
   const navigate = useNavigate();
-  const { usuario } = useAuth();
+  const consulta = useApi<ClienteApi[]>("/api/v1/clientes");
+  const clientes = consulta.data ?? CLIENTES_VACIOS;
+  const cargando = consulta.isLoading;
+  const error = consulta.error instanceof Error ? consulta.error.message : "";
 
-  useEffect(() => {
-    if (!usuario?.token) {
-      setCargando(false);
-      setError("Inicia sesión para consultar el CRM.");
-      return;
-    }
-    fetch(`${BACKEND_URL}/api/v1/clientes`, {
-      headers: { Authorization: `Bearer ${usuario.token}` },
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("No se pudo cargar la cartera.");
-        return response.json() as Promise<ClienteApi[]>;
+  const filtrados = useMemo(() => {
+    const consulta = busqueda.trim().toLocaleLowerCase("es");
+    return clientes
+      .filter((cliente) => filtro === "Todos" || cliente.etapa === filtro)
+      .filter((cliente) => {
+        if (!consulta) return true;
+        return [
+          cliente.nombre,
+          cliente.telefono,
+          cliente.proyectoInteres?.nombre ?? "",
+          cliente.asesor?.nombre ?? "",
+        ].some((valor) => valor.toLocaleLowerCase("es").includes(consulta));
       })
-      .then(setClientes)
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setCargando(false));
-  }, [usuario?.token]);
+      .sort((a, b) => (b.scoreIA ?? 0) - (a.scoreIA ?? 0));
+  }, [busqueda, clientes, filtro]);
 
-  const visibles = clientes
-    .filter((c) => filtro === "Todos" || etapaLabel[c.etapa] === filtro)
-    .sort((a, b) => (b.scoreIA ?? 0) - (a.scoreIA ?? 0));
+  const visitas = clientes.filter((cliente) => cliente.etapa === "VISITA_AGENDADA").length;
+  const sinAsesor = clientes.filter((cliente) => !cliente.asesor).length;
 
   return (
-    <div className="space-y-7">
-      <PageHeader eyebrow="Relaciones" title="Clientes y prospectos" subtitle="Una vista clara de las personas que están más cerca de decidir." />
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Relaciones"
+        title="Clientes y prospectos"
+        subtitle="Consulta el avance, la prioridad y el siguiente paso de cada contacto."
+      />
 
-      {cargando && <Panel>Consultando la cartera...</Panel>}
-      {error && <Panel className="border-red-200 bg-red-50 text-red-700">{error}</Panel>}
+      {error && (
+        <Panel>
+          <EstadoConsulta error={consulta.error} onReintentar={() => consulta.refetch()} />
+        </Panel>
+      )}
 
-      <div className="flex gap-2">
-        {etapas.map((e) => (
-          <button
-            key={e}
-            onClick={() => setFiltro(e)}
-            className={`rounded-full px-3.5 py-2 text-[12px] font-semibold transition-colors ${
-              filtro === e
-                ? "bg-brand-700 text-white"
-                : "border border-ink-100 bg-white text-ink-500 hover:border-ink-200"
-            }`}
-          >
-            {e}
-          </button>
-        ))}
-      </div>
+      {cargando && (
+        <Panel>
+          <EstadoConsulta cargando />
+        </Panel>
+      )}
 
-      <Panel padded={false}>
-        <table className="w-full text-left text-[13px]">
-          <thead>
-            <tr className="border-b border-ink-100 bg-ink-50/70 text-ink-400">
-              <th className="px-5 py-3 font-medium">Cliente</th>
-              <th className="px-5 py-3 font-medium">Proyecto de interés</th>
-              <th className="px-5 py-3 font-medium">Presupuesto</th>
-              <th className="px-5 py-3 font-medium">Etapa</th>
-              <th className="px-5 py-3 font-medium">Score IA</th>
-              <th className="px-5 py-3 font-medium">Asesor</th>
-              <th className="px-5 py-3 font-medium">Última interacción</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibles.map((c) => (
-              <tr
-                key={c.id}
-                onClick={() => navigate(`/clientes/${c.id}`)}
-                className="cursor-pointer border-t border-ink-100 hover:bg-ink-50"
+      {!error && !cargando && clientes.length === 0 && (
+        <Panel className="space-y-2">
+          <h2 className="text-[17px] font-semibold text-ink-900">La cartera todavía no tiene registros</h2>
+          <p className="text-[15px] leading-6 text-ink-700">
+            Cuando se registren clientes o solicitudes de asesoría, aparecerán aquí.
+          </p>
+        </Panel>
+      )}
+
+      {clientes.length > 0 && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Panel>
+              <p className="text-[14px] font-medium text-ink-700">Contactos en cartera</p>
+              <p className="mt-1 text-2xl font-semibold text-ink-950">{clientes.length}</p>
+            </Panel>
+            <Panel>
+              <p className="text-[14px] font-medium text-ink-700">Visitas registradas</p>
+              <p className="mt-1 text-2xl font-semibold text-ink-950">{visitas}</p>
+            </Panel>
+            <Panel>
+              <p className="text-[14px] font-medium text-ink-700">Sin asesor asignado</p>
+              <p className="mt-1 text-2xl font-semibold text-ink-950">{sinAsesor}</p>
+            </Panel>
+          </div>
+
+          <section aria-label="Buscar y filtrar contactos" className="space-y-4">
+            <label className="block">
+              <span className="mb-1.5 block text-[14px] font-semibold text-ink-800">Buscar en la cartera</span>
+              <input
+                type="search"
+                value={busqueda}
+                onChange={(event) => setBusqueda(event.target.value)}
+                placeholder="Nombre, celular, proyecto o asesor"
+                className="w-full rounded-xl border border-ink-300 bg-white px-4 py-3 text-[15px] text-ink-900 placeholder:text-ink-500 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+              />
+            </label>
+
+            <div className="flex flex-wrap gap-2" aria-label="Filtrar por etapa">
+              {etapas.map((etapa) => {
+                const cantidad = etapa.value === "Todos"
+                  ? clientes.length
+                  : clientes.filter((cliente) => cliente.etapa === etapa.value).length;
+                return (
+                  <button
+                    key={etapa.value}
+                    type="button"
+                    aria-pressed={filtro === etapa.value}
+                    onClick={() => setFiltro(etapa.value)}
+                    className={`rounded-full border px-4 py-2 text-[14px] font-semibold transition-colors ${
+                      filtro === etapa.value
+                        ? "border-brand-800 bg-brand-800 text-white"
+                        : "border-ink-300 bg-white text-ink-800 hover:border-brand-500 hover:bg-brand-50"
+                    }`}
+                  >
+                    {etapa.label} <span className="ml-1">{cantidad}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {filtrados.length === 0 ? (
+            <Panel className="space-y-2">
+              <h2 className="text-[17px] font-semibold text-ink-900">No encontramos coincidencias</h2>
+              <p className="text-[15px] text-ink-700">Prueba con otro nombre, proyecto o etapa.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setBusqueda("");
+                  setFiltro("Todos");
+                }}
+                className="mt-1 rounded-lg border border-ink-300 bg-white px-4 py-2 text-[14px] font-semibold text-ink-800 hover:bg-ink-50"
               >
-                <td className="px-5 py-3">
-                  <p className="font-medium text-ink-900">{c.nombre}</p>
-                  <p className="text-[12px] text-ink-400">{c.telefono}</p>
-                </td>
-                <td className="px-5 py-3 text-ink-600">{c.proyectoInteres?.nombre ?? "Sin proyecto"}</td>
-                <td className="px-5 py-3 text-ink-600">{c.presupuesto == null ? "Sin presupuesto" : fmtMoney(c.presupuesto)}</td>
-                <td className="px-5 py-3">
-                  <StageBadge stage={etapaLabel[c.etapa]} />
-                </td>
-                <td className="px-5 py-3">
-                  <div className="flex items-center gap-2">
-                    <ScoreBar value={c.scoreIA ?? 0} />
-                    <ScoreBadge level={(c.nivelScore ?? "BAJA") === "ALTA" ? "Alta" : (c.nivelScore ?? "BAJA") === "MEDIA" ? "Media" : "Baja"} />
-                  </div>
-                </td>
-                <td className="px-5 py-3 text-ink-600">{c.asesor?.nombre ?? "Sin asignar"}</td>
-                <td className="px-5 py-3 text-ink-400">{c.ultimaInteraccion ? new Date(c.ultimaInteraccion).toLocaleString("es-PE") : "Sin actividad"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Panel>
+                Limpiar búsqueda y filtros
+              </button>
+            </Panel>
+          ) : (
+            <Panel padded={false}>
+              <div className="border-b border-ink-200 px-5 py-4">
+                <p className="text-[14px] font-medium text-ink-800">
+                  {filtrados.length} {filtrados.length === 1 ? "registro" : "registros"}
+                </p>
+              </div>
+              <p className="px-5 pt-3 text-[13px] text-ink-600 lg:hidden">
+                Desliza la tabla horizontalmente para consultar todas las columnas.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[980px] text-left text-[14px]">
+                  <thead>
+                    <tr className="border-b border-ink-200 bg-ink-50 text-ink-700">
+                      <th scope="col" className="px-5 py-3.5 font-semibold">Cliente</th>
+                      <th scope="col" className="px-5 py-3.5 font-semibold">Proyecto de interés</th>
+                      <th scope="col" className="px-5 py-3.5 font-semibold">Presupuesto</th>
+                      <th scope="col" className="px-5 py-3.5 font-semibold">Etapa</th>
+                      <th scope="col" className="px-5 py-3.5 font-semibold">Prioridad</th>
+                      <th scope="col" className="px-5 py-3.5 font-semibold">Asesor</th>
+                      <th scope="col" className="px-5 py-3.5 font-semibold">Última interacción</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtrados.map((cliente) => (
+                      <tr
+                        key={cliente.id}
+                        onClick={() => navigate(`/clientes/${cliente.id}`)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") navigate(`/clientes/${cliente.id}`);
+                        }}
+                        tabIndex={0}
+                        className="cursor-pointer border-b border-ink-100 text-ink-800 hover:bg-brand-50 focus:bg-brand-50 focus:outline-none"
+                      >
+                        <td className="px-5 py-4">
+                          <p className="font-semibold text-ink-950">{cliente.nombre}</p>
+                          <p className="mt-1 text-[14px] text-ink-700">{cliente.telefono}</p>
+                        </td>
+                        <td className="px-5 py-4">{cliente.proyectoInteres?.nombre ?? "Sin proyecto"}</td>
+                        <td className="px-5 py-4">{cliente.presupuesto == null ? "Sin presupuesto" : fmtMoney(cliente.presupuesto)}</td>
+                        <td className="px-5 py-4">
+                          <StageBadge stage={etapaLabel[cliente.etapa]} />
+                        </td>
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-2">
+                            <ScoreBar value={cliente.scoreIA ?? 0} />
+                            <ScoreBadge
+                              level={cliente.nivelScore === "ALTA" ? "Alta" : cliente.nivelScore === "MEDIA" ? "Media" : "Baja"}
+                            />
+                          </div>
+                        </td>
+                        <td className="px-5 py-4">{cliente.asesor?.nombre ?? "Sin asignar"}</td>
+                        <td className="whitespace-nowrap px-5 py-4">{mostrarInteraccion(cliente.ultimaInteraccion)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          )}
+        </>
+      )}
     </div>
   );
 }

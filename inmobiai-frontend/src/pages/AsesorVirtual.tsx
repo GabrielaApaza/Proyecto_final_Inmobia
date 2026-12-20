@@ -1,4 +1,3 @@
-import { Mic, ShieldCheck, Users, CalendarCheck2, MessageSquareText } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/ui";
 import { useAppState } from "@/lib/state/AppStateContext";
 import VoiceAssistantPanel from "@/components/assistant/VoiceAssistantPanel";
@@ -9,9 +8,9 @@ export default function AsesorVirtual() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-xl font-semibold text-ink-900">Asesor virtual de voz</h1>
-        <p className="mt-1 text-[13px] text-ink-400">
-          Prueba conversaciones por voz o texto con la información comercial aprobada de Araca Inmobiliaria
+        <h1 className="font-display text-[26px] font-bold leading-tight text-ink-900">Consultas de lotes</h1>
+        <p className="mt-2 text-[15px] text-ink-600">
+          Pregunta por proyectos, precios, visitas y formas de pago por texto o voz.
         </p>
       </div>
 
@@ -21,61 +20,47 @@ export default function AsesorVirtual() {
         </Panel>
 
         <div className="space-y-4 xl:col-span-3">
-          <div className="flex items-start gap-2 rounded-xl border border-gold-200 bg-gold-50 px-4 py-3 text-[12px] leading-5 text-gold-900">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-            La voz usa el micrófono y el audio del navegador; no es telefonía. Los registros de abajo son solo de esta sesión: no se guardan en el CRM ni generan notificaciones a asesores.
+          <div className="rounded-xl border border-ink-100 bg-white px-4 py-3 text-[12px] leading-5 text-ink-600">
+            El micrófono se activa durante la conversación. Los registros de esta vista duran solo esta sesión: no se guardan en el CRM ni notifican al equipo.
           </div>
-          <div className="grid grid-cols-3 gap-3">
-            <Panel className="text-center">
-              <Mic className="mx-auto h-4 w-4 text-brand-600" />
-              <p className="mt-2 font-display text-xl font-semibold text-ink-900">{interaccionesAsistente}</p>
-              <p className="text-[11px] text-ink-400">Interacciones en esta sesión</p>
-            </Panel>
-            <Panel className="text-center">
-              <Users className="mx-auto h-4 w-4 text-brand-600" />
-              <p className="mt-2 font-display text-xl font-semibold text-ink-900">{leads.length}</p>
-              <p className="text-[11px] text-ink-400">Prospectos capturados</p>
-            </Panel>
-            <Panel className="text-center">
-              <CalendarCheck2 className="mx-auto h-4 w-4 text-brand-600" />
-              <p className="mt-2 font-display text-xl font-semibold text-ink-900">{visitas.length}</p>
-              <p className="text-[11px] text-ink-400">Visitas en esta sesión</p>
-            </Panel>
-          </div>
+          <Panel className="grid grid-cols-3 divide-x divide-ink-100 text-center">
+            <div className="px-2">
+              <p className="font-display text-xl font-medium text-ink-900">{interaccionesAsistente}</p>
+              <p className="text-[12px] text-ink-500">Mensajes</p>
+            </div>
+            <div className="px-2">
+              <p className="font-display text-xl font-medium text-ink-900">{leads.length}</p>
+              <p className="text-[12px] text-ink-500">Prospectos</p>
+            </div>
+            <div className="px-2">
+              <p className="font-display text-xl font-medium text-ink-900">{visitas.length}</p>
+              <p className="text-[12px] text-ink-500">Visitas</p>
+            </div>
+          </Panel>
 
           {(leads.length > 0 || visitas.length > 0) && (
             <Panel>
               <PanelHeader
-                title="Capturado en esta conversación"
-                subtitle="Prospectos y visitas que el asesor virtual acaba de registrar"
+                title="Actividad de esta sesión"
+                subtitle="Prospectos y visitas registrados durante esta consulta"
               />
               <div className="space-y-2">
                 {leads.map((l) => (
-                  <div key={l.id} className="flex items-center justify-between rounded-lg border border-ink-100 p-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-brand-700">
-                        <MessageSquareText className="h-3.5 w-3.5" />
-                      </div>
-                      <div>
-                        <p className="text-[13.5px] font-medium text-ink-900">{l.nombre}</p>
-                        <p className="text-[12px] text-ink-400">{l.proyecto} · {l.telefono}</p>
-                      </div>
+                  <div key={l.id} className="flex items-center justify-between gap-3 rounded-lg border border-ink-100 p-3">
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-medium text-ink-900">{l.nombre}</p>
+                      <p className="text-[12px] text-ink-400">{l.proyecto} · {l.telefono}</p>
                     </div>
-                    <span className="text-[12.5px] font-medium text-brand-700">Score {l.score}</span>
+                    <span className="shrink-0 whitespace-nowrap text-[12.5px] font-medium text-brand-700">Prioridad {l.score}/100</span>
                   </div>
                 ))}
                 {visitas.map((v) => (
-                  <div key={v.id} className="flex items-center justify-between rounded-lg border border-ink-100 p-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gold-50 text-gold-700">
-                        <CalendarCheck2 className="h-3.5 w-3.5" />
-                      </div>
-                      <div>
-                        <p className="text-[13.5px] font-medium text-ink-900">{v.nombre}</p>
-                        <p className="text-[12px] text-ink-400">{v.proyecto} · {v.dia}</p>
-                      </div>
+                  <div key={v.id} className="flex items-center justify-between gap-3 rounded-lg border border-ink-100 p-3">
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-medium text-ink-900">{v.nombre}</p>
+                      <p className="text-[12px] text-ink-400">{v.proyecto} · {v.dia}</p>
                     </div>
-                    <span className="text-[12.5px] font-medium text-signal-green">Visita agendada</span>
+                    <span className="shrink-0 whitespace-nowrap text-[12.5px] font-medium text-signal-green">Visita agendada</span>
                   </div>
                 ))}
               </div>

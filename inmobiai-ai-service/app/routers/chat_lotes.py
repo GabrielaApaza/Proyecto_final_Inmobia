@@ -1,9 +1,9 @@
 """
-Chat de IA de lotes (barra lateral).
+Chat de lotes (barra lateral y portal del cliente).
 
-Objetivo: un asistente de texto entrenado ÚNICAMENTE con la información de
-lotes/proyectos de Araca Inmobiliaria (ver app/data/conocimiento_lotes.py),
-capaz de:
+Objetivo: un asistente de texto que responde ÚNICAMENTE con la información de
+lotes/proyectos de Araca Inmobiliaria (ver app/data/conocimiento_lotes.py; precio y
+disponibilidad se sincronizan con el catálogo del backend), capaz de:
 
   1. Responder solo sobre esos lotes/proyectos (si preguntan otra cosa,
      redirige amablemente en vez de inventar o divagar).
@@ -32,10 +32,12 @@ from app.data.conocimiento_lotes import (
     PLANES_PAGO,
     PROYECTOS,
     PROYECTOS_APROBADOS_CHAT,
+    PROYECTOS_NO_COMERCIALIZADOS,
     construir_contexto_texto,
 )
+from app.services.catalogo import sincronizar_catalogo
 from app.models.schemas import ChatLotesRequest, ChatLotesResponse
-from app.services.xai_client import chat_completion_json
+from app.services.xai_client import chat_completion_json, xai_habilitado
 
 router = APIRouter()
 
@@ -65,6 +67,26 @@ PATRONES_FRIO = [
 ]
 _REGEX_FRIO = [re.compile(p, re.IGNORECASE) for p in PATRONES_FRIO]
 
+_PATRON_TEMA_INMOBILIARIO = re.compile(
+    r"\b(lote|lotes|terreno|terrenos|proyecto|proyectos|inmobiliaria|propiedad|"
+    r"vivienda|casa|comprar|compra|inversion|invertir|urbanizacion|residencial|"
+    r"presupuesto|precio|cuota|financiamiento|pago|visita|separar|reservar|"
+    r"asesor|campina|zona|ubicacion|metros cuadrados|familia|hijos|preocupa|"
+    r"miedo|endeud|deuda|presion|mudanza|independizar|ingreso|dinero|cuesta|"
+    r"vale|amplio|amplia|grande|metraje|metros|barato|economico|economica|"
+    r"disponibilidad|catalogo|opciones|tamanio|tamano)\b"
+)
+_PATRON_SALUDO_O_CONTINUIDAD = re.compile(
+    r"^(hola|buenas(?: tardes| noches)?|buenos dias|gracias|muchas gracias|"
+    r"ok|listo|entiendo|perfecto)[.!? ]*$"
+)
+_PATRON_TEMA_AJENO = re.compile(
+    r"\b(clima|receta|cocinar|codigo|politica|deporte|noticia|matematicas|"
+    r"doctor|medicina)\b|"
+    r"\b(programar|desarrollar|codificar)\s+(?:una?\s+)?"
+    r"(?:aplicacion|app|software|sitio web)\b"
+)
+
 ALIAS_PROYECTOS = {
     "san isidro": "Residencial San Isidro",
     "naranjal": "El Naranjal",
@@ -76,10 +98,10 @@ REGLAS ESTRICTAS:
 1. SOLO puedes hablar de los proyectos, lotes, precios, formas de pago y proceso de visita/separación descritos en el CONTEXTO de abajo. No inventes proyectos, precios, ni condiciones que no estén ahí.
 2. Si te preguntan algo que NO tiene que ver con los lotes de Araca Inmobiliaria (otros temas, otras inmobiliarias, temas personales, etc.), responde amablemente que solo puedes ayudar con información de los proyectos de Araca Inmobiliaria. Si necesitan atención humana, indica los canales oficiales del contexto; no afirmes que los conectaste.
 3. Usa el historial para entender pronombres y referencias como "esa opción", "más barato" o "cerca de ahí". No repitas el catálogo si el cliente ya eligió un proyecto.
-4. Responde en español claro y con el detalle que pide el cliente. Para una pregunta sencilla, responde en 2-4 frases. Si pide detalle o comparación, organiza la respuesta con viñetas y cubre ubicación, precio desde, metraje, disponibilidad y diferencias disponibles en el contexto. No saludes de nuevo, no repitas el catálogo sin motivo y termina con una sola pregunta útil.
-5. Cuando menciones un precio o metraje, explícalo: "S/ 13,900" significa "trece mil novecientos soles"; "150 m²" significa "ciento cincuenta metros cuadrados". No llenes la respuesta de números.
+4. Escribe como una asesora amable de Arequipa: frases cortas, trato de "tú", sin emojis, sin markdown (nada de asteriscos ni almohadillas) y sin frases de relleno. Sé natural y conciso: para preguntas sencillas, responde en 1-2 frases y máximo 45 palabras. Contesta solo lo preguntado; menciona cada proyecto como máximo una vez y no repitas datos ya dichos. Si piden detalle o comparación, usa viñetas con los datos relevantes. No saludes de nuevo y haz como máximo una pregunta de seguimiento, solo si ayuda.
+5. Escribe precios y metrajes una sola vez en formato numérico (por ejemplo, "S/ 13,900" y "150 m²"); no repitas las cifras con palabras.
 6. Si faltan datos, reconoce el límite y pregunta lo mínimo necesario. Nunca inventes colegios, seguridad, servicios, títulos, distancias, descuentos ni documentos.
-7. Elige el proyecto que mejor corresponda al caso completo del cliente (uso, zona, presupuesto, metraje y pagos) usando los datos y perfiles incluidos en el contexto. Presenta precio, metraje, disponibilidad y ubicación sin convertir inferencias en garantías. No inventes rentabilidad, valorización, servicios, playas cercanas, distancias ni uso recreativo.
+7. Elige el proyecto que mejor corresponda al caso completo del cliente (uso, zona, presupuesto, metraje y pagos) usando los datos y perfiles incluidos en el contexto. Menciona solo los atributos confirmados que respondan a la consulta; no enumeres todos por defecto ni conviertas inferencias en garantías. No inventes rentabilidad, valorización, servicios, playas cercanas, distancias ni uso recreativo.
 8. Si el cliente dice "no quiero", "no me interesa", "descarta", "prefiero otra zona" o cambia de opinión, reconoce el cambio y ofrece alternativas distintas. Nunca insistas con el proyecto o zona rechazada. Usa el historial para saber qué ya descartó y conserva sus preferencias mientras no las cambie.
 9. Si una preferencia del cliente depende de un dato que no está en el contexto (por ejemplo, cercanía a playas o tiempo de viaje), dilo con claridad. Puedes recomendar una alternativa por los atributos confirmados que sí coincidan, explicando la diferencia, y pregunta si le sirve.
 10. Si la pregunta no es sobre Araca Inmobiliaria, sus proyectos, lotes, compra, visita o formas de pago, responde exactamente que solo puedes ayudar con esa información y pregunta qué proyecto desea consultar. No respondas el tema externo.
@@ -88,7 +110,8 @@ REGLAS ESTRICTAS:
    - "tibio": muestra interés real (pregunta precios, financiamiento, ubicación) pero sin pedir acción concreta todavía.
    - "frio": solo curiosea, pregunta algo genérico, o deja claro que "solo está mirando" / no tiene intención cercana.
 12. No afirmes que ya notificaste, conectaste o derivaste al cliente con un asesor; este chat no hace esa acción. Cuando la persona quiera avanzar, indícale cómo contactar directamente al equipo por los canales oficiales del contexto.
-13. Responde ÚNICAMENTE con un objeto JSON, sin texto adicional, con esta forma exacta:
+13. Si la persona cuenta una dificultad relacionada con comprar un lote, responde con empatía en una frase y ayúdala a convertirla en criterios de decisión (presupuesto, zona, tamaño o forma de pago). No des consejos personales ajenos a la compra ni insistas en vender.
+14. Responde ÚNICAMENTE con un objeto JSON, sin texto adicional, con esta forma exacta:
 {{"respuesta": "...", "clasificacion": "caliente|tibio|frio", "motivo": "..."}}
 
 CONTEXTO (única fuente de información permitida):
@@ -115,6 +138,11 @@ def _normalizar(texto: str) -> str:
     )
 
 
+_NOMBRES_PROYECTOS_NORMALIZADOS = tuple(
+    _normalizar(str(proyecto["nombre"])) for proyecto in PROYECTOS
+)
+
+
 def _proyecto_mencionado(texto: str) -> dict | None:
     normalizado = _normalizar(texto)
     for alias, nombre in sorted(ALIAS_PROYECTOS.items(), key=lambda item: len(item[0]), reverse=True):
@@ -125,10 +153,8 @@ def _proyecto_mencionado(texto: str) -> dict | None:
 
 def _proyecto_no_aprobado_mencionado(texto: str) -> dict | None:
     normalizado = _normalizar(texto)
-    return next(
-        (p for p in PROYECTOS if p not in PROYECTOS_APROBADOS_CHAT and _normalizar(p["nombre"]) in normalizado),
-        None,
-    )
+    nombre = next((n for n in PROYECTOS_NO_COMERCIALIZADOS if _normalizar(n) in normalizado), None)
+    return {"nombre": nombre} if nombre else None
 
 
 def _numero_mencionado(texto: str, patrones: Sequence[str]) -> float | None:
@@ -162,23 +188,77 @@ def _historial_usuario(historial: Sequence[object]) -> str:
     return " ".join(mensajes)
 
 
+def _consulta_fuera_de_alcance(mensaje: str, historial: Sequence[object] = ()) -> bool:
+    texto = _normalizar(mensaje).strip()
+    if _PATRON_SALUDO_O_CONTINUIDAD.fullmatch(texto):
+        return False
+    if _PATRON_TEMA_AJENO.search(texto):
+        return True
+    contexto = _normalizar(_historial_usuario(historial))
+    if any(nombre in texto or nombre in contexto for nombre in _NOMBRES_PROYECTOS_NORMALIZADOS):
+        return False
+    if any(alias in texto or alias in contexto for alias in ALIAS_PROYECTOS):
+        return False
+    return not _PATRON_TEMA_INMOBILIARIO.search(texto) and not _PATRON_TEMA_INMOBILIARIO.search(contexto)
+
+
+def _respuesta_fuera_de_alcance() -> ChatLotesResponse:
+    return ChatLotesResponse(
+        respuesta=(
+            "Ese tema se me escapa: solo puedo ayudarte con los lotes de Araca, es decir ubicación, "
+            "precios, tamaños, formas de pago y visitas. ¿Te cuento de Residencial San Isidro o de El Naranjal?"
+        ),
+        clasificacion="frio",
+        redirigir_asesor=False,
+        motivo="La consulta no está relacionada con la compra de lotes o proyectos de Araca.",
+        senal_detectada=None,
+    )
+
+
 def _resumen_pagos() -> str:
-    return "\n".join(f"• {plan['nombre']}: {plan['descripcion']}" for plan in PLANES_PAGO)
+    return "\n".join(f"– {plan['nombre']}: {plan['descripcion']}" for plan in PLANES_PAGO)
+
+
+def _cuotas_referenciales(proyecto: dict) -> str:
+    """Cuota mensual aproximada del lote más económico con 20 % de inicial."""
+    precio = proyecto["precio_desde"]
+    inicial = round(precio * 0.2)
+    saldo = precio - inicial
+    return (
+        f"Como referencia, en el lote más económico de {proyecto['nombre']} (S/ {precio:,}) con 20 % de inicial "
+        f"(S/ {inicial:,}) pagarías unos S/ {round(saldo / 12):,} al mes en 12 meses o S/ {round(saldo / 24):,} "
+        "en 24 meses, sin intereses. El monto exacto depende del lote que elijas."
+    )
+
+
+_PATRON_SALUDO = re.compile(r"^(hola|buenas(?: tardes| noches)?|buenos dias|buen dia|que tal)\b")
 
 
 def _detalle_proyecto(proyecto: dict) -> str:
     return (
-        f"{proyecto['nombre']} está en {proyecto['ubicacion']}. "
-        f"Los lotes registrados van de {proyecto['lote_min_m2']} a {proyecto['lote_max_m2']} m², "
-        f"desde S/ {proyecto['precio_desde']:,}; la disponibilidad registrada es "
-        f"{proyecto['unidades_disponibles']} unidades ({proyecto['estado'].lower()}). "
-        f"{proyecto['descripcion']} El precio y el stock deben reconfirmarse con un asesor."
+        f"está en {proyecto['ubicacion']}, con lotes de {proyecto['lote_min_m2']} a "
+        f"{proyecto['lote_max_m2']} m² desde S/ {proyecto['precio_desde']:,}. "
+        f"Hoy quedan {proyecto['unidades_disponibles']} lotes disponibles."
     )
 
 
 def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLotesResponse:
     """Fallback sin LLM: motor de reglas simple sobre la base de conocimiento."""
+    if _consulta_fuera_de_alcance(mensaje, historial):
+        return _respuesta_fuera_de_alcance()
+
     texto = _normalizar(mensaje)
+    if _PATRON_SALUDO.match(texto.strip()) and len(texto.split()) <= 4 and not historial:
+        san_isidro, naranjal = PROYECTOS_APROBADOS_CHAT[0], PROYECTOS_APROBADOS_CHAT[1]
+        return ChatLotesResponse(
+            respuesta=(
+                f"¡Hola! Te ayudo con los lotes de Araca en La Joya. Tenemos {san_isidro['nombre']}, "
+                f"desde S/ {san_isidro['precio_desde']:,}, y {naranjal['nombre']}, frente a la campiña, "
+                f"desde S/ {naranjal['precio_desde']:,}. ¿Buscas para vivir o para invertir?"
+            ),
+            clasificacion="tibio", redirigir_asesor=False,
+            motivo="Saludo inicial.", senal_detectada=None,
+        )
     contexto_previo = _normalizar(_historial_usuario(historial))
     texto_completo = f"{_normalizar(contexto_previo)} {texto}"
     patron = _detectar_patron_caliente(texto)
@@ -208,7 +288,7 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
     if patron:
         consulta_playa = bool(re.search(r"\b(playa|playas|costa|mar)\b", texto))
         nota_ubicacion = (
-            " No tengo información aprobada que confirme cercanía a playas ni tiempos de viaje."
+            " No tengo datos que confirmen cercanía a playas ni tiempos de viaje."
             if consulta_playa else ""
         )
         respuesta = (
@@ -220,20 +300,37 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
             motivo="Frase de intención de compra detectada.", senal_detectada=patron,
         )
 
+    if re.search(r"\b(preocupa\w*|miedo|temo|endeud\w*|deuda\w*|no me alcanza)", texto) \
+            and re.search(r"\b(presupuesto|dinero|deuda|endeud\w*|precio|pago|cuota|financia\w*|comprar|lote)", texto_completo):
+        return ChatLotesResponse(
+            respuesta=(
+                "Entiendo que quieras cuidar tus finanzas. Para comparar sin empujarte a una compra que no te convenga, "
+                "¿qué presupuesto total te resultaría cómodo? El precio publicado es referencial y un asesor debe "
+                "confirmar el costo y las condiciones del lote específico."
+            ),
+            clasificacion="tibio",
+            redirigir_asesor=False,
+            motivo="Se reconoció una preocupación financiera y se orientó la consulta al presupuesto de compra.",
+            senal_detectada=None,
+        )
+
     proyecto_no_aprobado = _proyecto_no_aprobado_mencionado(texto)
     if proyecto_no_aprobado:
         return ChatLotesResponse(
             respuesta=(
-                f"No tengo información comercial validada para {proyecto_no_aprobado['nombre']}, "
-                "así que no puedo confirmar precios ni disponibilidad. Un asesor de Araca puede verificar "
-                "si el proyecto está vigente. ¿Quieres consultar Residencial San Isidro o El Naranjal?"
+                f"{proyecto_no_aprobado['nombre']} no está entre los proyectos que Araca vende hoy, así que "
+                "no puedo darte precios ni disponibilidad. Lo que sí tenemos en La Joya es Residencial "
+                "San Isidro y El Naranjal. ¿Te cuento de alguno?"
             ),
-            clasificacion="tibio", redirigir_asesor=True,
-            motivo="El proyecto existe en datos de demostración o pendientes de validación, no en la fuente aprobada del chat.",
+            clasificacion="tibio", redirigir_asesor=False,
+            motivo="El proyecto consultado no se comercializa actualmente.",
             senal_detectada=None,
         )
 
-    quiere_pagos = bool(re.search(r"\b(pago|pagos|financia|financiamiento|cuotas|inicial|contado|cr[eé]dito)\b", texto_completo))
+    quiere_pagos = bool(re.search(
+        r"\b(pago|pagos|pagar|financia\w*|cuota|cuotas|inicial|contado|cr[eé]dito|mensualidad\w*|al mes|mensual)\b",
+        texto_completo,
+    ))
     busca_campo = bool(re.search(r"\b(campo|campi[nñ]a|naturaleza|rural|aire libre)\b", texto_completo))
     busca_descanso = bool(re.search(r"\b(descans|escapad|vacacion|viaj|fin de semana|fines de semana|recreacion)", texto_completo))
     busca_playa = bool(re.search(r"\b(playa|playas|costa|mar)\b", texto_completo))
@@ -255,9 +352,9 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
     if hay_preferencias:
         if busca_playa and not busca_campo and not busca_descanso and not proyecto:
             respuesta = (
-                "No tengo información comercial aprobada que confirme cercanía a playas, así que no quiero "
-                "prometerte esa ubicación. Sí puedo revisar opciones por los datos confirmados de zona y "
-                "entorno; ¿buscas específicamente costa o también considerarías campo/campiña?"
+                "No tengo datos que confirmen cercanía a playas, así que prefiero no prometértelo. "
+                "Nuestros lotes están en La Joya; El Naranjal queda frente a la campiña. "
+                "¿Te serviría un entorno de campo o buscas sí o sí costa?"
             )
             if quiere_pagos:
                 respuesta += f"\n\nModalidades registradas:\n{_resumen_pagos()}"
@@ -272,7 +369,7 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
                 respuesta=(
                     "Entiendo que buscas un terreno para escapadas o descanso. Para recomendarte algo sin "
                     "asumir características, ¿prefieres un entorno de campo/campiña o necesitas que esté "
-                    "cerca de una playa? En la información aprobada no tengo distancias de viaje ni playas."
+                    "cerca de una playa? No tengo distancias de viaje ni datos de playas."
                 ),
                 clasificacion="tibio", redirigir_asesor=False,
                 motivo="Se pidió aclaración para una preferencia de descanso sin ubicación especificada.",
@@ -304,10 +401,10 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
             if presupuesto is not None and not any(p["precio_desde"] <= presupuesto for p in candidatos):
                 minimo = min((p["precio_desde"] for p in candidatos), default=None)
                 respuesta = (
-                    f"Con el presupuesto indicado no encuentro un proyecto aprobado cuyo precio publicado "
-                    f"desde esté dentro de ese tope. La opción de entrada registrada comienza en S/ {minimo:,}. "
-                    "El precio final, cuota inicial y financiamiento dependen del lote específico."
-                ) if minimo is not None else "No encuentro proyectos aprobados que coincidan con ese presupuesto."
+                    f"Con ese presupuesto no encuentro un proyecto que entre completo: el lote más económico "
+                    f"hoy cuesta S/ {minimo:,}. Lo que sí puedes hacer es separarlo con una inicial y pagar "
+                    "el saldo en 12 o 24 cuotas sin intereses. ¿Te calculo cuánto saldría al mes?"
+                ) if minimo is not None else "No encuentro proyectos que coincidan con ese presupuesto."
                 if quiere_pagos:
                     respuesta += f"\n\nModalidades registradas:\n{_resumen_pagos()}"
                 return ChatLotesResponse(
@@ -320,7 +417,7 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
                 recomendados = candidatos[:1]
             if not recomendados:
                 return ChatLotesResponse(
-                    respuesta="No tengo una alternativa aprobada que coincida con todos esos requisitos. ¿Cuál de ellos podrías flexibilizar?",
+                    respuesta="No tengo una opción que cumpla todos esos requisitos a la vez. ¿Cuál podrías flexibilizar?",
                     clasificacion="tibio", redirigir_asesor=False,
                     motivo="No quedaron proyectos aprobados después de aplicar preferencias y descartes.",
                     senal_detectada=None,
@@ -332,33 +429,24 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
                     f"Tomando en cuenta lo que contaste, {seleccionado['nombre']} parece la opción más cercana "
                     f"a tus preferencias: está en {seleccionado['ubicacion']}, con lotes de "
                     f"{seleccionado['lote_min_m2']} a {seleccionado['lote_max_m2']} m² y precio publicado "
-                    f"desde S/ {seleccionado['precio_desde']:,}. El precio “desde” no garantiza que haya un lote "
-                    "disponible dentro de tu presupuesto; hay que confirmar el lote exacto."
+                    f"desde S/ {seleccionado['precio_desde']:,}."
                 )
                 if busca_playa:
-                    respuesta += " No tengo datos aprobados que confirmen cercanía a playas ni tiempos de viaje."
-                respuesta += (
-                    f"\n\nModalidades de pago:\n{_resumen_pagos()}\n"
-                    "La cuota inicial, el precio final y el financiamiento dependen del lote y las condiciones "
-                    "vigentes; no puedo calcular una cuota mensual exacta sin esa información."
-                )
+                    respuesta += " No tengo datos que confirmen cercanía a playas ni tiempos de viaje."
+                respuesta += f"\n\n{_cuotas_referenciales(seleccionado)}\n\nFormas de pago:\n{_resumen_pagos()}"
                 return ChatLotesResponse(
                     respuesta=respuesta, clasificacion="tibio", redirigir_asesor=False,
                     motivo="Se mantuvo el contexto del cliente y se respondieron las modalidades de pago con datos aprobados.",
                     senal_detectada=None,
                 )
-            respuesta = f"Por lo que me cuentas, revisaría {seleccionado['nombre']}: {_detalle_proyecto(seleccionado)}"
+            respuesta = f"{seleccionado['nombre']} podría encajar: {_detalle_proyecto(seleccionado)}"
             if presupuesto is not None:
-                respuesta += (
-                    " El precio publicado “desde” no garantiza que haya un lote disponible dentro de tu "
-                    "presupuesto; un asesor debe confirmar precio y stock del lote exacto."
-                )
+                respuesta += " El precio exacto depende del lote; un asesor te confirma cuáles entran en tu presupuesto."
             if busca_playa:
                 respuesta += (
-                    " No tengo datos aprobados que confirmen cercanía a playas ni tiempos de viaje; "
-                    "lo que sí está registrado es su entorno frente a la campiña."
+                    " No tengo datos que confirmen cercanía a playas ni tiempos de viaje; "
+                    "lo que sí sé es que está frente a la campiña."
                 )
-            respuesta += " ¿Quieres que comparemos el precio, el metraje o las formas de pago?"
             return ChatLotesResponse(
                 respuesta=respuesta, clasificacion="tibio", redirigir_asesor=False,
                 motivo="Recomendación personalizada usando preferencias del hilo y datos aprobados.",
@@ -369,8 +457,8 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
         respuesta = (
             f"Puedes coordinar una visita con {EMPRESA['nombre_comercial']} en {EMPRESA['direccion']}. "
             f"El horario informado es {EMPRESA['horario_visitas']}. "
-            f"Contacto: {EMPRESA['telefono']} · WhatsApp {EMPRESA['whatsapp']} · {EMPRESA['email']}. "
-            "La visita se confirma con un asesor."
+            f"Puedes llamar al {EMPRESA['telefono']}, escribir al WhatsApp {EMPRESA['whatsapp']} "
+            f"o al correo {EMPRESA['email']}. Un asesor te confirma la hora."
         )
         return ChatLotesResponse(
             respuesta=respuesta,
@@ -381,14 +469,11 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
         )
 
     if quiere_pagos:
-        respuesta = ""
+        respuesta = f"Estas son las formas de pago:\n{_resumen_pagos()}"
         if proyecto:
-            respuesta = f"Para {proyecto['nombre']}, el precio publicado comienza en S/ {proyecto['precio_desde']:,}. "
-        respuesta += (
-            f"Las modalidades de pago informadas son:\n{_resumen_pagos()}\n"
-            "La cuota inicial, el precio final y las condiciones deben confirmarse para el lote específico; "
-            "no puedo estimar una cuota mensual sin esos datos."
-        )
+            respuesta += f"\n\n{_cuotas_referenciales(proyecto)}"
+        else:
+            respuesta += "\n\n¿Para qué proyecto quieres que te calcule la cuota: Residencial San Isidro o El Naranjal?"
         return ChatLotesResponse(
             respuesta=respuesta, clasificacion="tibio", redirigir_asesor=False,
             motivo="Se respondieron las modalidades de pago registradas y se conservó el contexto del proyecto.",
@@ -398,17 +483,16 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
     if proyecto:
         p = proyecto
         detalle = (
-            f"• Ubicación: {p['ubicacion']}.\n"
-            f"• Precio desde: S/ {p['precio_desde']:,}.\n"
-            f"• Metraje: {p['lote_min_m2']}–{p['lote_max_m2']} m².\n"
-            f"• Estado y disponibilidad registrados: {p['estado']}, {p['unidades_disponibles']} unidades.\n"
-            f"• Descripción: {p['descripcion']}"
+            f"– Ubicación: {p['ubicacion']}.\n"
+            f"– Precio desde: S/ {p['precio_desde']:,}.\n"
+            f"– Tamaños: de {p['lote_min_m2']} a {p['lote_max_m2']} m².\n"
+            f"– Disponibles: {p['unidades_disponibles']} lotes ({p['estado'].lower()})."
         )
         if re.search(r"\b(detalle|detalles|completo|completa|informaci[oó]n|compar|diferencia|caracter[ií]stica)\b", texto):
-            detalle += f"\n• Orientación comercial: {p['perfil_comercial']}"
-        detalle += "\nPrecio, stock y condiciones deben reconfirmarse con un asesor antes de separar."
+            detalle += f"\n{p['descripcion']}"
+        detalle += "\n¿Quieres que te calcule la cuota o prefieres coordinar una visita?"
         return ChatLotesResponse(
-            respuesta=f"{p['nombre']}\n{detalle}\n¿Qué dato quieres que revisemos con más detalle?",
+            respuesta=f"{p['nombre']}\n{detalle}",
             clasificacion="tibio", redirigir_asesor=False,
             motivo="Se respondieron datos del proyecto desde la base comercial aprobada.", senal_detectada=None,
         )
@@ -422,16 +506,12 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
         elif re.search(r"\b(disponibilidad|stock|quedan pocos|urgente)\b", texto):
             candidatos = sorted(PROYECTOS_APROBADOS_CHAT, key=lambda item: item["unidades_disponibles"])[:3]
         comparativa = "\n".join(
-            f"• {p['nombre']} ({p['zona']}): desde S/ {p['precio_desde']:,}, "
-            f"{p['lote_min_m2']}–{p['lote_max_m2']} m², {p['unidades_disponibles']} unidades registradas."
+            f"– {p['nombre']}: desde S/ {p['precio_desde']:,}, de {p['lote_min_m2']} a "
+            f"{p['lote_max_m2']} m², {p['unidades_disponibles']} lotes disponibles."
             for p in candidatos
         )
         return ChatLotesResponse(
-            respuesta=(
-                f"Estas opciones coinciden con lo que preguntas:\n{comparativa}\n"
-                "Los precios y la disponibilidad pueden cambiar; un asesor debe confirmarlos. "
-                "¿Qué priorizas: precio, tamaño o zona?"
-            ),
+            respuesta=f"Te dejo la comparación:\n{comparativa}\n¿Qué te importa más: precio o tamaño?",
             clasificacion="tibio", redirigir_asesor=False,
             motivo="Comparación calculada con precio, metraje y disponibilidad registrados.", senal_detectada=None,
         )
@@ -439,9 +519,9 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
     if re.search(r"\b(document|contrato|t[ií]tulo|legal|sunarp|servicios|colegio|colegios|seguridad|distancia)\b", texto):
         return ChatLotesResponse(
             respuesta=(
-                "No tengo un dato aprobado suficiente para confirmar ese punto. No quiero asumir ni prometer "
-                "información legal, servicios, seguridad o distancias. Un asesor puede validar el documento "
-                "o la ubicación exacta del lote. ¿Qué proyecto y lote estás revisando?"
+                "Ese punto prefiero que te lo confirme un asesor, porque no tengo el dato exacto y no quiero "
+                "darte información equivocada sobre documentos, servicios o distancias. "
+                f"Puedes escribir al WhatsApp {EMPRESA['whatsapp']}. ¿Qué proyecto estás revisando?"
             ),
             clasificacion="tibio", redirigir_asesor=True,
             motivo="La consulta requiere confirmación humana; el conocimiento aprobado no contiene ese dato específico.",
@@ -459,9 +539,9 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
             if busca_amplio:
                 puntos += proyecto["lote_max_m2"] // 100
             if busca_inversion:
-                puntos += 4 if proyecto["zona"] in ("Yura", "Chiguata") else 1
-            if busca_vivienda:
-                puntos += 3 if proyecto["zona"] == "La Joya" else 1
+                puntos += proyecto["lote_max_m2"] // 150
+            if busca_vivienda and "familiar" in proyecto["perfil_comercial"].lower():
+                puntos += 3
             return puntos
         recomendados = sorted(candidatos, key=puntaje, reverse=True)[:2]
         nombres = " y ".join(p["nombre"] for p in recomendados)
@@ -481,20 +561,29 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
     if re.search(r"\b(otro tema|pol[ií]tica|deporte|clima|receta|tarea|programar|noticia)\b", texto):
         return ChatLotesResponse(
             respuesta=(
-                "Puedo ayudarte exclusivamente con información aprobada de Araca Inmobiliaria: "
-                "proyectos, lotes, ubicaciones, precios referenciales, pagos y visitas. "
-                "¿Qué proyecto deseas consultar?"
+                "Solo puedo ayudarte con los lotes de Araca: proyectos, ubicaciones, precios, pagos y visitas. "
+                "¿Qué proyecto quieres consultar?"
             ),
             clasificacion="frio", redirigir_asesor=False,
             motivo="La consulta está fuera del ámbito de información inmobiliaria aprobado.", senal_detectada=None,
         )
 
-    nombres = ", ".join(p["nombre"] for p in PROYECTOS_APROBADOS_CHAT)
+    if re.search(r"\b(precio|precios|cuanto|cuesta|vale|costo)\b", texto):
+        lista = "\n".join(
+            f"– {p['nombre']}: desde S/ {p['precio_desde']:,} ({p['lote_min_m2']} a {p['lote_max_m2']} m²)."
+            for p in PROYECTOS_APROBADOS_CHAT
+        )
+        return ChatLotesResponse(
+            respuesta=f"Estos son los precios de hoy:\n{lista}\n¿Te calculo la cuota mensual de alguno?",
+            clasificacion="tibio", redirigir_asesor=False,
+            motivo="Consulta general de precios.", senal_detectada=None,
+        )
+
+    nombres = " y ".join(p["nombre"] for p in PROYECTOS_APROBADOS_CHAT)
     return ChatLotesResponse(
         respuesta=(
-            f"Puedo orientarte sobre {nombres} y ayudarte a compararlos por ubicación, precio referencial, "
-            "metraje, disponibilidad y modalidades de pago. Los datos se limitan a la información aprobada "
-            "por Araca; si algo no está confirmado, te lo diré. ¿Qué buscas: vivir, invertir o comparar opciones?"
+            f"Te puedo contar de {nombres}: ubicación, precios, tamaños, disponibilidad y formas de pago. "
+            "¿Buscas para vivir, para invertir o quieres compararlos?"
         ),
         clasificacion="tibio", redirigir_asesor=False, motivo="Consulta general sobre proyectos.", senal_detectada=None,
     )
@@ -502,13 +591,22 @@ def _respuesta_reglas(mensaje: str, historial: Sequence[object] = ()) -> ChatLot
 
 @router.post("/chat-lotes", response_model=ChatLotesResponse)
 async def chat_lotes(payload: ChatLotesRequest) -> ChatLotesResponse:
+    await sincronizar_catalogo()
     mensaje = payload.mensaje.strip()
     patron_determinista = _detectar_patron_caliente(mensaje)
+    if _consulta_fuera_de_alcance(mensaje, payload.historial):
+        return _respuesta_fuera_de_alcance()
     if re.search(r"\b(playa|playas|costa|mar)\b", _normalizar(mensaje)):
         # La base aprobada no contiene distancias ni referencias a playas.
         # Resolver estos casos con reglas evita que el modelo convierta una
         # preferencia del cliente en una característica no verificada.
         return _respuesta_reglas(mensaje, payload.historial)
+
+    if not xai_habilitado():
+        respuesta = _respuesta_reglas(mensaje, payload.historial)
+        if patron_determinista:
+            respuesta.senal_detectada = patron_determinista
+        return respuesta
 
     try:
         contexto = construir_contexto_texto()

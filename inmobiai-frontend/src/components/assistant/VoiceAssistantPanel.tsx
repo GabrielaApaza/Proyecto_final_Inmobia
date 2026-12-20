@@ -1,26 +1,29 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Send, Volume2, VolumeX, RotateCcw, PhoneCall, PhoneOff, User, Calculator, MessageCircle } from "lucide-react";
+import { Mic, MicOff, Send, Volume2, VolumeX, RotateCcw, X, Calculator, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
+import { limpiarRespuesta } from "@/lib/texto";
+import { empresa } from "@/lib/catalogo";
 import { useSpeechRecognition } from "@/lib/hooks/useSpeechRecognition";
 import { useSpeechSynthesis } from "@/lib/hooks/useSpeechSynthesis";
 import { estadoInicial, responder, saludoInicial, type EstadoConversacion } from "@/lib/assistant/voiceEngine";
 import { AI_SERVICE_URL } from "@/lib/assistant/aiService";
 import { useAppState } from "@/lib/state/AppStateContext";
-import { enlaceWhatsAppAraca } from "@/lib/assistant/contact";
+import { contextoConversacionParaContacto, enlaceWhatsAppAraca } from "@/lib/assistant/contact";
+import AdvisorFollowUpForm from "@/components/assistant/AdvisorFollowUpForm";
 
 const CHAT_TIMEOUT_MS = 30_000;
 
 /**
- * Las consultas informativas usan la misma base aprobada que el chat de lotes.
- * Las acciones de captura y agenda siguen controladas por el flujo local.
+ * Las consultas informativas comparten la fuente de datos del chat de lotes.
+ * La captura de contactos y visitas conserva su flujo local.
  */
-interface RespuestaBackendIA {
+interface RespuestaServicioChat {
   respuesta: string;
   redirigirAsesor: boolean;
 }
 
-async function preguntarBackendIA(mensaje: string, historial: Mensaje[]): Promise<RespuestaBackendIA | null> {
+async function preguntarServicioChat(mensaje: string, historial: Mensaje[]): Promise<RespuestaServicioChat | null> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
   try {
@@ -52,7 +55,7 @@ async function preguntarBackendIA(mensaje: string, historial: Mensaje[]): Promis
 
 interface Mensaje {
   id: number;
-  autor: "usuario" | "ia";
+  autor: "usuario" | "asistente";
   texto: string;
   hora: string;
   sugerirSimulador?: boolean;
@@ -62,12 +65,21 @@ interface Mensaje {
 
 const horaAhora = () => new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
 
+function actualizarRitmoVoz(mensaje: string, cambiarRitmo: (ritmo: "lento" | "rapido") => void) {
+  const normalizado = mensaje.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\bmas (?:despacio|lento)\b|\bno (?:le )?entiendo\b|\b(?:hablas|estas hablando) (?:muy )?rapido\b/.test(normalizado)) {
+    cambiarRitmo("lento");
+  } else if (/\bmas rapido\b|\bapurate\b/.test(normalizado)
+    && !/\bno (?:hables|hable|vayas) (?:tan )?rapido\b/.test(normalizado)) {
+    cambiarRitmo("rapido");
+  }
+}
+
 const sugerencias = [
-  "Compara los proyectos",
-  "¿Qué opciones de pago hay?",
-  "Busco un lugar para descansar en el campo",
-  "¿Qué lote me conviene según mi presupuesto?",
-  "Quiero agendar una visita",
+  "¿Qué proyectos hay?",
+  "¿Qué formas de pago tienen?",
+  "Busco un lote amplio",
+  "Agendar una visita",
 ];
 
 export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "full" | "compact" }) {
@@ -80,7 +92,13 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
   const [llamadaActiva, setLlamadaActiva] = useState(false);
   const [llamadaFinalizada, setLlamadaFinalizada] = useState(false);
   const [segundosLlamada, setSegundosLlamada] = useState(0);
-  const [consultandoIA, setConsultandoIA] = useState(false);
+  const [consultandoServicio, setConsultandoServicio] = useState(false);
+  const [mostrarSeguimiento, setMostrarSeguimiento] = useState(false);
+  const [datosSeguimiento, setDatosSeguimiento] = useState<{
+    nombre?: string;
+    telefono?: string;
+    proyecto?: string;
+  }>({});
   const consultaEnCursoRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const mensajeIdRef = useRef(0);
@@ -113,7 +131,7 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
   }, [llamadaActiva, synth.speaking, recoListening, startListening]);
 
   function agregarMensaje(
-    autor: "usuario" | "ia",
+    autor: "usuario" | "asistente",
     texto: string,
     sugerirSimulador?: boolean,
     redirigirAsesor?: boolean,
@@ -121,7 +139,7 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
   ) {
     mensajeIdRef.current += 1;
     const id = mensajeIdRef.current;
-    setMensajes((prev) => [...prev, { id, autor, texto, hora: horaAhora(), sugerirSimulador, redirigirAsesor, consultaOriginal }]);
+    setMensajes((prev) => [...prev, { id, autor, texto: autor === "asistente" ? limpiarRespuesta(texto) : texto, hora: horaAhora(), sugerirSimulador, redirigirAsesor, consultaOriginal }]);
   }
 
   function iniciar() {
@@ -130,7 +148,7 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
     setLlamadaActiva(true);
     setSegundosLlamada(0);
     const saludo = saludoInicial();
-    agregarMensaje("ia", saludo);
+    agregarMensaje("asistente", saludo);
     if (vozActiva) {
       escucharDespuesDeHablarRef.current = true;
       synth.speak(saludo);
@@ -141,6 +159,7 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
 
   async function procesarMensaje(textoUsuario: string) {
     if (!textoUsuario.trim() || consultaEnCursoRef.current) return;
+    actualizarRitmoVoz(textoUsuario, synth.setRitmo);
     if (!iniciado) setIniciado(true);
     agregarMensaje("usuario", textoUsuario);
     appState.registrarInteraccion();
@@ -155,19 +174,22 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
       && (!resultado.accion || resultado.accion.tipo === "sugerir_simulador");
     if (consultaInformativa) {
       consultaEnCursoRef.current = true;
-      setConsultandoIA(true);
+      setConsultandoServicio(true);
       const historialActual = [...mensajes, { id: -1, autor: "usuario" as const, texto: textoUsuario, hora: horaAhora() }];
-      let mejorRespuesta: RespuestaBackendIA | null = null;
+      let mejorRespuesta: RespuestaServicioChat | null = null;
       try {
-        mejorRespuesta = await preguntarBackendIA(textoUsuario, historialActual);
+        mejorRespuesta = await preguntarServicioChat(textoUsuario, historialActual);
       } finally {
         consultaEnCursoRef.current = false;
-        setConsultandoIA(false);
+        setConsultandoServicio(false);
       }
+      // Si el servicio no responde, la respuesta local ya es completa; solo en la de "no entendí" se ofrece WhatsApp.
       const textoFinal = mejorRespuesta?.respuesta
-        ?? `${resultado.respuesta}\n\nNo pude consultar ahora la base compartida de Araca; esta orientación local puede ser limitada.`;
+        ?? (resultado.esFallback
+          ? `${resultado.respuesta} También puedes escribirnos al WhatsApp ${empresa.whatsapp}.`
+          : resultado.respuesta);
       agregarMensaje(
-        "ia",
+        "asistente",
         textoFinal,
         resultado.accion?.tipo === "sugerir_simulador",
         mejorRespuesta?.redirigirAsesor,
@@ -182,7 +204,7 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
       return;
     }
 
-    agregarMensaje("ia", resultado.respuesta, resultado.accion?.tipo === "sugerir_simulador");
+    agregarMensaje("asistente", resultado.respuesta, resultado.accion?.tipo === "sugerir_simulador");
     if (vozActiva) {
       escucharDespuesDeHablarRef.current = true;
       synth.speak(resultado.respuesta);
@@ -190,20 +212,13 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
       startListening();
     }
 
-    if (resultado.accion?.tipo === "crear_prospecto") {
-      appState.crearProspecto({
+    if (resultado.accion?.tipo === "solicitar_contacto") {
+      setDatosSeguimiento({
         nombre: resultado.accion.nombre,
         telefono: resultado.accion.telefono,
         proyecto: resultado.accion.proyecto,
       });
-    }
-    if (resultado.accion?.tipo === "agendar_visita") {
-      appState.agendarVisita({
-        nombre: resultado.accion.nombre,
-        telefono: resultado.accion.telefono,
-        proyecto: resultado.accion.proyecto,
-        dia: resultado.accion.dia,
-      });
+      setMostrarSeguimiento(true);
     }
   }
 
@@ -231,9 +246,12 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
   function reiniciar() {
     synth.cancel();
     reco.stop();
+    synth.setRitmo("normal");
     escucharDespuesDeHablarRef.current = false;
     setMensajes([]);
     setEstado(estadoInicial);
+    setMostrarSeguimiento(false);
+    setDatosSeguimiento({});
     setIniciado(false);
     setLlamadaActiva(false);
     setLlamadaFinalizada(false);
@@ -252,25 +270,25 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
 
   const estadoVisual = reco.listening ? "Escuchando" : synth.speaking ? "Hablando" : iniciado ? "En conversación" : "En espera";
   const derivacionReciente = [...mensajes].reverse().find((mensaje) => mensaje.redirigirAsesor);
+  const contextoContacto = contextoConversacionParaContacto(mensajes.map((mensaje) => ({
+    role: mensaje.autor === "usuario" ? "usuario" as const : "asistente" as const,
+    content: mensaje.texto,
+  })));
 
   return (
-    <div className={clsx("flex min-h-0 flex-col bg-[#fffdf8] text-ink-900", variant === "full" ? "h-[560px]" : "h-[min(455px,calc(100vh-10rem))]")}>
-      {/* Estado + controles — en variante "compact" el encabezado grande ya lo pinta FloatingAssistant,
-          aquí solo queda una barra fina de estado + controles de voz para no duplicar la cabecera. */}
+    <div className={clsx("flex min-h-0 flex-col bg-white text-ink-900", variant === "full" ? "h-[560px]" : "h-[min(455px,calc(100vh-12rem))]")}>
       {variant === "full" ? (
-        <div className="flex items-center justify-between border-b border-ink-100 px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="relative flex h-9 w-9 items-center justify-center rounded-full bg-brand-800">
-              {reco.listening && <span className="absolute inset-0 rounded-full bg-brand-500/50 animate-pulse-ring" />}
-              <PhoneCall className="h-4 w-4 text-gold-300" strokeWidth={2} />
+        <div className="flex items-center justify-between gap-3 border-b border-ink-100 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700">
+              <Mic className="h-4 w-4" strokeWidth={1.8} />
             </div>
-            <div className="leading-tight">
-              <p className="text-[13.5px] font-medium text-ink-900">Asistente virtual inmobiliario</p>
-              <p className="text-[11.5px] font-medium text-ink-600">{llamadaActiva ? `${estadoVisual} · ${duracionLlamada}` : "Conversación de voz lista"}</p>
-              <p className="text-[10px] text-ink-500">Usa el micrófono y audio de este navegador; no realiza llamadas telefónicas.</p>
+            <div className="min-w-0 leading-tight">
+              <p className="text-[14px] font-medium text-ink-900">Consulta de proyectos</p>
+              <p className="text-[12px] text-ink-500">{llamadaActiva ? `${estadoVisual} · ${duracionLlamada}` : "El micrófono se usa solo durante esta conversación"}</p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               onClick={() => setVozActiva((v) => !v)}
               title={vozActiva ? "Silenciar voz" : "Activar voz"}
@@ -286,41 +304,41 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
               <RotateCcw className="h-4 w-4" />
             </button>
             {llamadaActiva && (
-              <button onClick={finalizarLlamada} title="Finalizar conversación" className="rounded-lg bg-signal-red px-3 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-red-800">
-                <PhoneOff className="h-4 w-4" />
+              <button onClick={finalizarLlamada} title="Finalizar conversación" className="rounded-lg p-2 text-ink-500 transition-colors hover:bg-ink-50 hover:text-signal-red">
+                <X className="h-4 w-4" />
               </button>
             )}
           </div>
         </div>
       ) : (
-        <div className="flex items-center justify-between border-b border-ink-200 bg-[#fffdf8] px-5 py-3 text-[11.5px]">
-          <span className="inline-flex items-center gap-2 font-semibold text-ink-700">
+        <div className="flex items-center justify-between border-b border-ink-100 px-5 py-3 text-[12px]">
+          <span className="inline-flex items-center gap-2 text-ink-600">
             <span
               className={clsx(
                 "h-1.5 w-1.5 rounded-full",
-                reco.listening || synth.speaking ? "bg-signal-green animate-pulse" : "bg-ink-200"
+                reco.listening || synth.speaking ? "bg-brand-600" : "bg-ink-200"
               )}
             />
-            {llamadaActiva ? `${estadoVisual} · ${duracionLlamada}` : "Conversación de voz lista"}
+            {llamadaActiva ? `${estadoVisual} · ${duracionLlamada}` : "Listo para empezar"}
           </span>
           <div className="flex items-center gap-1">
             <button
               onClick={() => setVozActiva((v) => !v)}
               title={vozActiva ? "Silenciar voz" : "Activar voz"}
-              className="rounded-lg border border-ink-200 bg-white p-1.5 text-ink-600 shadow-sm hover:border-brand-400 hover:bg-brand-50 hover:text-brand-800"
+              className="rounded-lg p-1.5 text-ink-500 hover:bg-ink-50 hover:text-brand-800"
             >
               {vozActiva ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
             </button>
             <button
               onClick={reiniciar}
               title="Reiniciar conversación"
-              className="rounded-lg border border-ink-200 bg-white p-1.5 text-ink-600 shadow-sm hover:border-brand-400 hover:bg-brand-50 hover:text-brand-800"
+              className="rounded-lg p-1.5 text-ink-500 hover:bg-ink-50 hover:text-brand-800"
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
             {llamadaActiva && (
-              <button onClick={finalizarLlamada} title="Finalizar conversación" className="rounded-lg bg-signal-red p-1.5 text-white shadow-sm hover:bg-red-800">
-                <PhoneOff className="h-3.5 w-3.5" />
+              <button onClick={finalizarLlamada} title="Finalizar conversación" className="rounded-lg p-1.5 text-ink-500 hover:bg-ink-50 hover:text-signal-red">
+                <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
@@ -328,47 +346,21 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
       )}
 
       {variant === "compact" && (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-between bg-gradient-to-b from-[#fffdf8] via-[#f8f0e2] to-[#efe0c8] px-6 py-7 text-center">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-between bg-white px-6 py-3 text-center">
           <div className="flex flex-col items-center">
-            <div className="relative mb-5 flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-brand-700 via-brand-800 to-ink-950 text-gold-200 shadow-[0_16px_35px_-12px_rgba(54,39,20,0.55)]">
-              {(reco.listening || synth.speaking) && (
-                <>
-                  <span className="absolute inset-[-10px] rounded-full border border-gold-400/40 animate-pulse" />
-                  <span className="absolute inset-[-20px] rounded-full border border-brand-700/15 animate-pulse" />
-                </>
-              )}
-              <PhoneCall className="h-10 w-10" strokeWidth={1.6} />
-            </div>
-            <p className="font-display text-[20px] font-bold text-ink-950">Araca Inmobiliaria</p>
-            <p className="mt-1 text-[12px] font-medium text-ink-600">
-              {llamadaActiva ? `${estadoVisual} · ${duracionLlamada}` : "Asesora virtual de lotes"}
-            </p>
-            {reco.listening && (
-              <div className="mt-5 flex items-end justify-center gap-1" aria-label="El asistente está escuchando">
-                {[12, 22, 16, 28, 18, 24, 13].map((altura, indice) => (
-                  <span
-                    key={indice}
-                    className="w-1.5 rounded-full bg-brand-700 animate-pulse"
-                    style={{ height: `${altura}px`, animationDelay: `${indice * 90}ms` }}
-                  />
-                ))}
-              </div>
-            )}
             {!llamadaActiva && (
-              <p className="mt-5 max-w-[250px] text-[13px] leading-6 text-ink-700">
-                Conversa con naturalidad. Te escucho y te ayudo a comparar los proyectos disponibles.
-              </p>
+              <p className="font-display text-[17px] font-medium tracking-tight text-ink-900">¿Qué te gustaría saber?</p>
             )}
             {!reco.supported && (
-              <div className="mt-4 max-w-[260px] rounded-xl border border-signal-red/20 bg-white/70 px-3 py-2 text-[11px] leading-5 text-signal-red">
-                <p>Este navegador no permite reconocimiento de voz. Prueba con Chrome o Edge y habilita el micrófono.</p>
+              <div className="mt-4 max-w-[260px] rounded-xl border border-ink-200 bg-white px-3 py-2 text-[12px] leading-5 text-ink-600">
+                <p>No puedo usar el micrófono en este navegador. Prueba con Chrome o Edge o continúa por texto.</p>
                 <Link to="/asesor-virtual" className="mt-1 inline-block font-semibold underline">
-                  Usar el chat por texto
+                  Consultar por texto
                 </Link>
               </div>
             )}
             {reco.error && (
-              <p role="status" className="mt-3 max-w-[260px] rounded-xl border border-signal-amber/30 bg-white/80 px-3 py-2 text-[11px] leading-5 text-ink-700">
+              <p role="status" className="mt-3 max-w-[260px] rounded-xl border border-ink-200 bg-white px-3 py-2 text-[12px] leading-5 text-ink-600">
                 {reco.error}
               </p>
             )}
@@ -377,10 +369,11 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
             {!llamadaActiva ? (
               <button
                 onClick={iniciar}
-                className="flex h-16 w-16 items-center justify-center rounded-full bg-signal-green text-white shadow-xl shadow-signal-green/25 transition hover:scale-105"
-                title="Iniciar conversación de voz"
+                className="flex h-11 items-center justify-center gap-2 rounded-full bg-brand-800 px-5 text-[13px] font-medium text-white transition-colors hover:bg-brand-900"
+                title="Empezar por voz"
               >
-                <PhoneCall className="h-6 w-6" />
+                <Mic className="h-4 w-4" />
+                Empezar por voz
               </button>
             ) : (
               <>
@@ -388,73 +381,75 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
                   onClick={alternarMicrofono}
                   disabled={!reco.supported}
                   className={clsx(
-                    "flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg transition hover:scale-105 disabled:cursor-not-allowed disabled:opacity-40",
-                    reco.listening ? "bg-brand-700" : "bg-ink-500"
+                    "flex h-11 w-11 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                    reco.listening ? "bg-brand-800 text-white" : "bg-ink-100 text-ink-700"
                   )}
-                  aria-label={reco.listening ? "Pausar micrófono" : "Reintentar micrófono"}
-                  title={reco.listening ? "Pausar micrófono" : "Reintentar micrófono"}
+                  aria-label={reco.listening ? "Pausar micrófono" : "Activar micrófono"}
+                  title={reco.listening ? "Pausar micrófono" : "Activar micrófono"}
                 >
                   {reco.listening ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
                 </button>
                 <button
                   onClick={finalizarLlamada}
-                  className="flex h-14 w-14 items-center justify-center rounded-full bg-signal-red text-white shadow-xl shadow-signal-red/25 transition hover:scale-105"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-ink-200 text-ink-600 transition-colors hover:bg-ink-50 hover:text-signal-red"
                   aria-label="Finalizar conversación"
                   title="Finalizar conversación"
                 >
-                  <PhoneOff className="h-5 w-5" />
+                  <X className="h-5 w-5" />
                 </button>
               </>
             )}
           </div>
           {derivacionReciente && (
-            <a
-              href={enlaceWhatsAppAraca(`Hola, conversé con el asistente de Araca. ${derivacionReciente.consultaOriginal ?? "Quisiera recibir información sobre los proyectos."}`)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-signal-green px-4 py-2.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-green-700"
-            >
-              <MessageCircle className="h-4 w-4" /> Continuar con un asesor por WhatsApp
-            </a>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMostrarSeguimiento(true)}
+                className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-4 py-2 text-[12px] font-medium text-white transition-colors hover:bg-brand-900"
+              >
+                Pedir que me contacten
+              </button>
+              <a
+                href={enlaceWhatsAppAraca(`Hola, quiero continuar con esta consulta. Este es el contexto:\n${contextoContacto}`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-signal-green/30 px-4 py-2 text-[12px] font-medium text-signal-green transition-colors hover:bg-signal-green-bg"
+              >
+                <MessageCircle className="h-4 w-4" /> Seguir por WhatsApp
+              </a>
+            </div>
           )}
-          <p className="text-[11px] font-medium text-ink-500">
-            {llamadaActiva ? "Habla con naturalidad" : "Voz en este navegador"}
-          </p>
+          {llamadaActiva && (
+            <p className="text-[12px] text-ink-400">
+              {reco.listening ? "Micrófono activo" : "Pulsa el micrófono para hablar"}
+            </p>
+          )}
         </div>
       )}
 
-      {/* Transcripción */}
-      <div ref={scrollRef} className={clsx("min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#fffdf8] px-5 py-5", variant === "compact" && "hidden")}>
+      <div ref={scrollRef} className={clsx("min-h-0 flex-1 space-y-3 overflow-y-auto bg-white px-5 py-5", variant === "compact" && "hidden")}>
         {!iniciado && (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-800 text-gold-300 shadow-xl shadow-brand-900/20">
-              <PhoneCall className="h-7 w-7" />
-            </div>
-            <p className="font-display text-[16px] font-bold text-ink-900">Asistente virtual de Araca</p>
-            <p className="max-w-[260px] text-center text-[13px] leading-6 text-ink-700">
-              Escribe o inicia una conversación de voz para consultar proyectos, precios referenciales, visitas y formas de pago.
+            <p className="font-display text-[18px] font-medium tracking-tight text-ink-900">¿Qué te gustaría saber?</p>
+            <p className="max-w-[300px] text-center text-[13px] leading-6 text-ink-600">
+              Consulta proyectos, precios, ubicación, formas de pago o visitas.
             </p>
             <button
               onClick={iniciar}
-              className="rounded-xl bg-brand-800 px-5 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-brand-900/15 transition hover:-translate-y-0.5 hover:bg-brand-900"
+              className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-5 py-2.5 text-[13px] font-medium text-white transition-colors hover:bg-brand-900"
             >
-              <PhoneCall className="h-4 w-4" /> Iniciar conversación de voz
+              <Mic className="h-4 w-4" /> Empezar por voz
             </button>
           </div>
         )}
 
         {mensajes.map((m) => (
           <div key={m.id} className={clsx("flex gap-2.5", m.autor === "usuario" && "justify-end")}>
-            {m.autor === "ia" && (
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-800 text-gold-300">
-                <PhoneCall className="h-3.5 w-3.5" />
-              </div>
-            )}
-            <div className="max-w-[78%]">
+            <div className={clsx("max-w-[88%]", m.autor === "usuario" && "text-right")}>
               <div
                 className={clsx(
-                  "rounded-xl px-3.5 py-2.5 text-[13.5px] leading-relaxed",
-                  m.autor === "ia" ? "border border-ink-200 bg-white text-ink-800 shadow-sm" : "bg-brand-800 text-white"
+                  "whitespace-pre-line break-words rounded-2xl px-3.5 py-2.5 text-left text-[14px] leading-relaxed",
+                  m.autor === "asistente" ? "border border-ink-100 bg-ink-50 text-ink-800" : "bg-brand-800 text-white"
                 )}
               >
                 {m.texto}
@@ -467,34 +462,38 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
                   <Calculator className="h-3.5 w-3.5" /> Abrir simulador de cuotas
                 </Link>
               )}
-              {m.autor === "ia" && m.redirigirAsesor && (
-                <a
-                  href={enlaceWhatsAppAraca(`Hola, conversé con el asistente de Araca. ${m.consultaOriginal ?? "Quisiera recibir información sobre los proyectos."}`)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-signal-green px-2.5 py-1.5 text-[12px] font-semibold text-white hover:bg-green-700"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" /> Contactar asesor por WhatsApp
-                </a>
+              {m.autor === "asistente" && m.redirigirAsesor && (
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMostrarSeguimiento(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-brand-800 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-brand-900"
+                  >
+                    Pedir que me contacten
+                  </button>
+                  <a
+                    href={enlaceWhatsAppAraca(`Hola, quiero continuar con esta consulta. Este es el contexto:\n${contextoContacto}`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-signal-green/30 px-3 py-1.5 text-[12px] font-medium text-signal-green hover:bg-signal-green-bg"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" /> Seguir por WhatsApp
+                  </a>
+                </div>
               )}
-              <p className={clsx("mt-1 text-[10.5px] text-ink-300", m.autor === "usuario" && "text-right")}>{m.hora}</p>
+              <p className={clsx("mt-1 text-[11.5px] text-ink-500", m.autor === "usuario" && "text-right")}>{m.hora}</p>
             </div>
-            {m.autor === "usuario" && (
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink-100 text-ink-500">
-                <User className="h-3.5 w-3.5" />
-              </div>
-            )}
           </div>
         ))}
 
         {llamadaFinalizada && (
-          <div className="mx-auto flex max-w-[260px] flex-col items-center gap-2 rounded-2xl border border-signal-red/20 bg-signal-red-bg px-4 py-3 text-center">
-            <p className="text-[12px] font-semibold text-signal-red">La conversación ha finalizado</p>
+          <div className="mx-auto flex max-w-[260px] flex-col items-center gap-2 px-4 py-3 text-center">
+            <p className="text-[12px] text-ink-500">Conversación finalizada</p>
             <button
               onClick={iniciar}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-800 px-3 py-2 text-[12px] font-semibold text-white shadow-sm hover:bg-brand-900"
+              className="inline-flex items-center gap-1.5 rounded-full border border-ink-200 px-3 py-2 text-[12px] font-medium text-ink-700 hover:bg-ink-50"
             >
-              <PhoneCall className="h-3.5 w-3.5" /> Iniciar otra conversación
+              <Mic className="h-3.5 w-3.5" /> Empezar otra consulta
             </button>
           </div>
         )}
@@ -508,15 +507,14 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
         )}
       </div>
 
-      {/* Sugerencias rápidas */}
       {iniciado && variant === "full" && (
-        <div className="flex flex-wrap gap-1.5 border-t border-ink-200 bg-[#fffdf8] px-5 py-3">
+        <div className="flex flex-wrap gap-2 border-t border-ink-100 bg-white px-5 py-3">
           {sugerencias.map((s) => (
             <button
               key={s}
               onClick={() => procesarMensaje(s)}
-              disabled={consultandoIA}
-              className="rounded-full border border-ink-300 bg-white px-2.5 py-1 text-[11.5px] font-medium text-ink-700 shadow-sm hover:border-brand-400 hover:bg-brand-50 hover:text-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={consultandoServicio}
+              className="rounded-full border border-ink-200 bg-white px-3 py-1.5 text-[12px] text-ink-600 transition-colors hover:border-brand-300 hover:text-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {s}
             </button>
@@ -524,51 +522,62 @@ export default function VoiceAssistantPanel({ variant = "full" }: { variant?: "f
         </div>
       )}
 
-      {/* Entrada */}
-      <div className={clsx("flex items-center gap-2 border-t border-ink-200 bg-[#fffdf8] px-5 py-4", variant === "compact" && "hidden")}>
+      <div className={clsx("flex items-center gap-2 border-t border-ink-100 bg-white px-5 py-4", variant === "compact" && "hidden")}>
         <button
           onClick={alternarMicrofono}
           disabled={!reco.supported || !llamadaActiva}
-          title={!llamadaActiva ? "Inicia la conversación primero" : reco.supported ? "Hablar" : "Reconocimiento de voz no disponible en este navegador"}
+          title={!llamadaActiva ? "Empezar por voz" : reco.supported ? "Hablar" : "Micrófono no disponible"}
           className={clsx(
             "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-            reco.listening ? "bg-signal-red text-white shadow-md" : "bg-brand-800 text-white shadow-md shadow-brand-900/15 hover:bg-brand-900"
+            reco.listening ? "bg-brand-900 text-white" : "bg-brand-50 text-brand-800 hover:bg-brand-100"
           )}
         >
-          {reco.listening ? <MicOff className="h-4 w-4" /> : <PhoneCall className="h-4 w-4" />}
+          {reco.listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
         </button>
         <input
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && enviarTexto()}
-          placeholder={reco.supported ? "Pregunta sobre proyectos, precios o pagos…" : "Escribe tu consulta…"}
-          aria-label="Escribe tu consulta inmobiliaria"
-          disabled={consultandoIA}
-          className="flex-1 rounded-xl border border-ink-300 bg-white px-3 py-2.5 text-[13px] font-medium text-ink-800 placeholder:text-ink-500 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
+          placeholder={reco.supported ? "Pregunta sobre proyectos o precios…" : "Escribe tu pregunta…"}
+          aria-label="Escribe tu pregunta"
+          disabled={consultandoServicio}
+          className="flex-1 rounded-full border border-ink-200 bg-white px-4 py-2.5 text-[14px] text-ink-800 placeholder:text-ink-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-50"
         />
         <button
           onClick={enviarTexto}
-          disabled={!texto.trim() || consultandoIA}
-          aria-label="Enviar consulta"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-600 text-white shadow-md shadow-gold-900/15 hover:bg-gold-700 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={!texto.trim() || consultandoServicio}
+          aria-label="Enviar mensaje"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-800 text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Send className="h-4 w-4" />
         </button>
       </div>
-      {consultandoIA && variant === "full" && (
-        <p role="status" className="px-5 pb-2 text-[11px] font-medium text-ink-500">
-          Consultando la información aprobada de Araca…
+      {consultandoServicio && variant === "full" && (
+        <p role="status" className="px-5 pb-2 text-[12px] text-ink-500">
+          Revisando la información…
         </p>
       )}
       {!reco.supported && (
-        <p className="px-4 pb-3 text-[11px] font-medium leading-5 text-ink-600">
-          Tu navegador no soporta reconocimiento de voz; puedes escribir tu consulta y aun así escucharás la respuesta si tienes la voz activada.
+        <p className="px-5 pb-3 text-[12px] leading-5 text-ink-500">
+          No puedes usar voz en este navegador. Escribe tu pregunta y activa el audio si quieres escuchar la respuesta.
         </p>
       )}
       {reco.error && variant === "full" && (
-        <p role="status" className="px-5 pb-3 text-[11px] font-medium leading-5 text-signal-amber">
+        <p role="status" className="px-5 pb-3 text-[12px] leading-5 text-ink-500">
           {reco.error}
         </p>
+      )}
+      {mostrarSeguimiento && (
+        <AdvisorFollowUpForm
+          mensajes={mensajes.map((mensaje) => ({
+            role: mensaje.autor === "usuario" ? "usuario" as const : "asistente" as const,
+            content: mensaje.texto,
+          }))}
+          proyecto={datosSeguimiento.proyecto}
+          nombreInicial={datosSeguimiento.nombre}
+          telefonoInicial={datosSeguimiento.telefono}
+          onClose={() => setMostrarSeguimiento(false)}
+        />
       )}
     </div>
   );

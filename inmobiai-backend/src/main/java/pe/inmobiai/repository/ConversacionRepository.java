@@ -10,4 +10,5 @@ import java.util.Optional;
 public interface ConversacionRepository extends JpaRepository<Conversacion, Long> {
     Optional<Conversacion> findFirstByClienteAndEstadoNotOrderByUltimaActividadDesc(Cliente cliente, String estado);
     List<Conversacion> findByCanalOrderByUltimaActividadDesc(String canal);
+    List<Conversacion> findByCanalInOrderByUltimaActividadDesc(List<String> canales);
 }

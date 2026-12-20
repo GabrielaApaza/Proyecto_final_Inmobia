@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Calculator, MessageCircle } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { Panel, PageHeader, PanelHeader, Button, fmtMoney } from "@/components/ui";
-import { proyectos, planesPago, empresa } from "@/data/mockData";
+import { planesPago, empresa, useCatalogo } from "@/lib/catalogo";
 
 function calcularCuotaMensual(montoAFinanciar: number, meses: number, tasaAnual: number): number {
   if (meses <= 0) return 0;
@@ -12,10 +13,15 @@ function calcularCuotaMensual(montoAFinanciar: number, meses: number, tasaAnual:
 }
 
 export default function CuotasSimulador() {
-  const [proyectoId, setProyectoId] = useState(proyectos[0].id);
-  const proyecto = proyectos.find((p) => p.id === proyectoId) ?? proyectos[0];
+  const { proyectos } = useCatalogo();
+  const [parametros] = useSearchParams();
+  const [proyectoElegido, setProyectoId] = useState(parametros.get("proyecto") ?? "");
+  // Los ids cambian cuando llega el catálogo de la base de datos: si el elegido no existe, se usa el primero.
+  const proyecto = proyectos.find((p) => p.id === proyectoElegido) ?? proyectos[0];
+  const proyectoId = proyecto.id;
 
-  const [precio, setPrecio] = useState(proyecto.precioDesde);
+  const [precioElegido, setPrecio] = useState(0);
+  const precio = Math.max(precioElegido, proyecto.precioDesde);
   const [porcentajeInicial, setPorcentajeInicial] = useState(20);
   const [planId, setPlanId] = useState(planesPago[1].id); // 12 meses por defecto
 
@@ -55,29 +61,28 @@ export default function CuotasSimulador() {
 
           <div className="space-y-5">
             <div>
-              <p className="mb-2 text-[13px] text-ink-500">Proyecto</p>
-              <div className="flex gap-2">
+              <label htmlFor="simulador-proyecto" className="mb-2 block text-[14px] text-ink-600">Proyecto</label>
+              <select
+                id="simulador-proyecto"
+                value={proyectoId}
+                onChange={(e) => seleccionarProyecto(e.target.value)}
+                className="w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-[14px] font-medium text-ink-900 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+              >
                 {proyectos.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => seleccionarProyecto(p.id)}
-                    className={`flex-1 rounded-lg px-3 py-2 text-[12.5px] font-medium transition-colors ${
-                      proyectoId === p.id ? "bg-brand-800 text-white" : "border border-ink-100 text-ink-500 hover:border-ink-200"
-                    }`}
-                  >
+                  <option key={p.id} value={p.id}>
                     {p.nombre}
-                  </button>
+                  </option>
                 ))}
-              </div>
-              <p className="mt-1.5 text-[11.5px] text-ink-400">
+              </select>
+              <p className="mt-1.5 text-[12.5px] leading-snug text-ink-500">
                 Lotes de {proyecto.loteMinM2} a {proyecto.loteMaxM2} m² · {proyecto.ubicacion}
               </p>
             </div>
 
             <div>
-              <div className="flex justify-between text-[13px]">
-                <span className="text-ink-500">Precio del lote</span>
-                <span className="font-mono font-medium text-ink-900">{fmtMoney(precio)}</span>
+              <div className="flex items-baseline justify-between gap-3 text-[14px]">
+                <span className="text-ink-600">Precio del lote</span>
+                <span className="font-semibold tabular-nums text-ink-900">{fmtMoney(precio)}</span>
               </div>
               <input
                 type="range"
@@ -92,9 +97,9 @@ export default function CuotasSimulador() {
             </div>
 
             <div>
-              <div className="flex justify-between text-[13px]">
-                <span className="text-ink-500">Cuota inicial</span>
-                <span className="font-mono font-medium text-ink-900">
+              <div className="flex items-baseline justify-between gap-3 text-[14px]">
+                <span className="text-ink-600">Cuota inicial</span>
+                <span className="whitespace-nowrap font-semibold tabular-nums text-ink-900">
                   {porcentajeInicial}% · {fmtMoney(montoInicial)}
                 </span>
               </div>
@@ -110,20 +115,20 @@ export default function CuotasSimulador() {
             </div>
 
             <div>
-              <p className="mb-2 text-[13px] text-ink-500">Plan de pago</p>
+              <p className="mb-2 text-[14px] text-ink-600">Plan de pago</p>
               <div className="space-y-1.5">
                 {planesPago.map((p) => (
                   <button
                     key={p.id}
                     onClick={() => setPlanId(p.id)}
-                    className={`w-full rounded-lg border px-3 py-2 text-left text-[12.5px] transition-colors ${
+                    className={`w-full rounded-xl border px-3.5 py-2.5 text-left text-[13.5px] transition-colors ${
                       planId === p.id
                         ? "border-brand-400 bg-brand-50 text-brand-800"
                         : "border-ink-100 text-ink-500 hover:border-ink-200"
                     }`}
                   >
                     <span className="font-medium">{p.nombre}</span>
-                    <span className="block text-[11.5px] text-ink-400">{p.descripcion}</span>
+                    <span className="mt-0.5 block text-[12.5px] leading-snug text-ink-500">{p.descripcion}</span>
                   </button>
                 ))}
               </div>
@@ -151,7 +156,7 @@ export default function CuotasSimulador() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 2xl:grid-cols-4">
               <div className="rounded-xl border border-ink-100 p-4">
                 <p className="text-[12px] text-ink-400">Inicial</p>
                 <p className="mt-1 font-display text-lg font-semibold text-ink-900">{fmtMoney(montoInicial)}</p>

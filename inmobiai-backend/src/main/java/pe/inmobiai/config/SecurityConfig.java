@@ -15,9 +15,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
 
 /**
- * Configuración base de seguridad. Autenticación real vía JWT (ver JwtAuthFilter,
- * pendiente de implementar) — este esqueleto define las reglas de acceso por rol
- * y deja los endpoints de auth abiertos.
+ * Seguridad sin estado con JWT (ver JwtAuthFilter). Define las reglas de acceso por rol;
+ * el catálogo público, el login y los webhooks de WhatsApp quedan abiertos.
  */
 @Configuration
 public class SecurityConfig {
@@ -40,10 +39,13 @@ public class SecurityConfig {
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/v1/auth/**").permitAll()
+                .requestMatchers("/api/v1/public/**").permitAll()
                 .requestMatchers("/api/v1/whatsapp/webhook", "/api/v1/whatsapp/twilio").permitAll()
                 .requestMatchers("/api/v1/whatsapp/conversations", "/api/v1/whatsapp/send/**")
                     .hasAnyRole("ADMINISTRADOR", "GERENTE", "ASESOR")
                 .requestMatchers("/api/v1/clientes/**").hasAnyRole("ADMINISTRADOR", "GERENTE", "ASESOR")
+                .requestMatchers("/api/v1/crm/**").hasAnyRole("ADMINISTRADOR", "GERENTE", "ASESOR")
+                .requestMatchers("/api/v1/portal/**").hasRole("CLIENTE")
                 .requestMatchers("/api/v1/ia/**").hasAnyRole("ADMINISTRADOR", "GERENTE", "ASESOR")
                 .anyRequest().authenticated()
             );

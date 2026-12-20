@@ -29,6 +29,12 @@ inmobiai:
     expiration-minutes: 60
   staff:
     advisor-invite-code: ${ARACA_ADVISOR_INVITE_CODE:}
+  seed:
+    # SEED_DATA=true carga catálogo y cartera inicial una sola vez (ver DatosInicialesInitializer).
+    enabled: ${SEED_DATA:false}
+    email-domain: ${SEED_EMAIL_DOMAIN:aracainmobiliaria.com}
+    staff-password: ${SEED_STAFF_PASSWORD:}
+    client-password: ${SEED_CLIENT_PASSWORD:}
   bootstrap-admin:
     email: ${BOOTSTRAP_ADMIN_EMAIL:}
     name: ${BOOTSTRAP_ADMIN_NAME:}

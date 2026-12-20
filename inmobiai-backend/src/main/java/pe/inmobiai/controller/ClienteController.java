@@ -48,6 +48,9 @@ public class ClienteController {
 
     @PostMapping
     public Cliente crear(@RequestBody Cliente cliente, Authentication authentication) {
+        // Un POST siempre crea: si llegara un id, JPA sobrescribiría a otro cliente.
+        cliente.setId(null);
+        cliente.setUsuarioId(null);
         if (!puedeVerTodas(authentication)) {
             Usuario asesor = usuarioRepository.findByEmail(authentication.getName())
                     .orElseThrow(() -> new IllegalStateException("La cuenta autenticada no tiene un usuario asociado."));
@@ -63,13 +66,15 @@ public class ClienteController {
     }
 
     /**
-     * Solicita al microservicio de IA que recalcule el score del cliente
-     * y persiste el resultado. Se invoca tras cada nueva interacción relevante
-     * (mensaje, llamada, visita) registrada en el sistema.
+     * Recalcula la prioridad de seguimiento del cliente con el servicio de análisis
+     * y guarda el resultado. Un asesor solo puede hacerlo con sus propios clientes.
      */
     @PostMapping("/{id}/recalcular-score")
-    public ResponseEntity<Cliente> recalcularScore(@PathVariable Long id) {
+    public ResponseEntity<Cliente> recalcularScore(@PathVariable Long id, Authentication authentication) {
         return clienteRepository.findById(id)
+                .filter(cliente -> puedeVerTodas(authentication)
+                        || cliente.getAsesor() != null
+                        && authentication.getName().equalsIgnoreCase(cliente.getAsesor().getEmail()))
                 .map(cliente -> {
                     ScoreIADto resultado = iaClientService.calcularScore(cliente);
                     cliente.setScoreIA(resultado.score());

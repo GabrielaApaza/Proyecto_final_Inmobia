@@ -1,17 +1,12 @@
+# Perfil local: usa el PostgreSQL instalado en la máquina (mismas migraciones que producción).
+# Variables: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD.
 spring:
   datasource:
-    url: jdbc:h2:file:./target/piloto-inmobiai;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
-    username: sa
-    password:
-    driver-class-name: org.h2.Driver
-  jpa:
-    hibernate:
-      ddl-auto: update
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.H2Dialect
-  flyway:
-    enabled: false
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:inmobiai}
+    username: ${DB_USER:inmobiai}
+    password: ${DB_PASSWORD:}
 inmobiai:
   jwt:
     secret: ${JWT_SECRET:local-only-inmobiai-piloto-jwt-secret-change-me}
+  seed:
+    enabled: ${SEED_DATA:true}

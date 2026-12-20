@@ -109,8 +109,8 @@ Tres niveles de respaldo, de más a menos rico:
    en Python (`_respuesta_reglas` en `chat_lotes.py`), que cubre los mismos casos con lógica
    simple sobre los mismos datos.
 3. Si el propio backend no responde (por ejemplo, en desarrollo solo se levantó el frontend):
-   `useChatLotes.ts` tiene su propia detección local mínima de frases de compra, para no
-   perder nunca una señal de cliente caliente aunque no haya backend corriendo.
+   `useChatLotes.ts` detecta algunas solicitudes explícitas de compra y ofrece vías de contacto.
+   El registro en el CRM requiere que el backend esté disponible.
 
 ## 4. El asesor de voz: rediseño + mejora de funcionalidad
 
@@ -123,17 +123,18 @@ Tres niveles de respaldo, de más a menos rico:
   parte de la misma marca, no un widget de terceros pegado encima.
 - **Funcionalidad (`VoiceAssistantPanel.tsx` + `voiceEngine.ts`)**: se conservó el motor de
   conversación local (`voiceEngine.ts`), que ya hace *slot-filling* real para agendar visitas
-  (nombre → teléfono → día) — es rápido, predecible y no depende de red. Lo que se agregó es
+  (proyecto → nombre → teléfono → día preferido) — es rápido y no depende de red. La fecha es
+  una preferencia pendiente de confirmación por el asesor. Lo que se agregó es
   que, cuando ese motor **no reconoce la pregunta** (rama de fallback), el panel consulta al
   mismo backend de IA del chat de lotes antes de mostrar un mensaje genérico, así el asesor de
   voz también se beneficia del LLM sin perder la velocidad y precisión del flujo guionado para
-  las acciones críticas (agendar, crear prospecto).
-- **Atención de leads y resiliencia de voz**: ambos chats ofrecen un acceso directo al WhatsApp
-  oficial cuando se detecta intención alta, con la consulta original precargada. El chat de
-  mensajes ya no crea prospectos ficticios con nombre o teléfono pendientes: el contacto se
-  inicia voluntariamente con el asesor. El asistente de voz informa si faltan permisos o si no
-  se detecta audio, permite reintentar/pausar el micrófono y conserva el acceso al chat escrito
-  cuando el navegador no soporta reconocimiento de voz.
+  las acciones críticas.
+- **Seguimiento por asesor**: ambos chats permiten enviar voluntariamente nombre, celular,
+  consentimiento y la conversación completa al CRM. La solicitud aparece en la bandeja del
+  equipo como `CHAT_IA`; si no se asigna un asesor, se ofrece continuar por WhatsApp. El registro
+  no envía una notificación externa ni confirma por sí solo una visita. El asistente de voz
+  informa si faltan permisos o si no se detecta audio, permite reintentar/pausar el micrófono y
+  conserva el acceso al chat escrito cuando el navegador no soporta reconocimiento de voz.
 - **Recomendación basada en el caso completo**: durante la conversación se conservan hasta los
   últimos 24 mensajes para entender preferencias anteriores y conectarlas con presupuesto,
   metraje y modalidades de pago. Si alguien busca una escapada de campo, por ejemplo, el motor
@@ -154,15 +155,24 @@ Tres niveles de respaldo, de más a menos rico:
 **Frontend (`inmobiai-frontend`)**
 - `src/lib/hooks/useChatLotes.ts` — hook que habla con el backend (nunca con xAI directo).
 - `src/lib/assistant/contact.ts` — enlace seguro y centralizado al WhatsApp oficial de Araca.
+- `src/components/assistant/AdvisorFollowUpForm.tsx` — captura consentimiento y registra
+  solicitudes con la conversación completa.
 - `src/components/assistant/LotesChatSidebar.tsx` — chat de lotes en la barra lateral.
 - `src/components/assistant/FloatingAssistant.tsx` — rediseño del botón/panel flotante.
 - `src/components/assistant/VoiceAssistantPanel.tsx` — header compacto sin duplicar, y
   consulta al backend de IA en el camino de fallback, enlace de contacto y estados de voz.
 - `src/lib/hooks/useSpeechRecognition.ts` — mensajes de error accionables para permisos y audio.
-- `src/lib/assistant/voiceEngine.ts` — nuevo campo `esFallback` en `TurnoResultado`.
+- `src/lib/assistant/voiceEngine.ts` — campo `esFallback` en `TurnoResultado` y captura del
+  día preferido como dato pendiente de confirmación por el asesor.
 - `src/components/Layout.tsx` — botón de acceso al chat de lotes en la barra lateral.
 - `src/index.css` — utilidades de animación de entrada reutilizables.
 - `src/vite-env.d.ts` — tipado de `import.meta.env.VITE_AI_SERVICE_URL`.
+
+**Backend (`inmobiai-backend`)**
+- `controller/SeguimientoController.java`, `service/SeguimientoService.java` y
+  `dto/SeguimientoDtos.java` — validan y guardan el lead, consentimiento e historial como
+  conversación `CHAT_IA` en la bandeja del CRM.
+- `service/WhatsAppService.java` — incluye las conversaciones `CHAT_IA` en la bandeja.
 
 **Infraestructura**
 - `.env.example`, `.gitignore` (raíz y frontend) — manejo seguro de la API key.
@@ -170,6 +180,7 @@ Tres niveles de respaldo, de más a menos rico:
   como build-arg al frontend (Vite "hornea" sus variables en tiempo de build, no de arranque
   del contenedor, así que no puede pasarse como `environment:` en un contenedor nginx estático).
 - `inmobiai-frontend/Dockerfile` — acepta `VITE_AI_SERVICE_URL` como `ARG`.
+- `SEED_DATA=true` (en `.env`) carga los datos iniciales en una base local o vacía.
 
 ## 6. Cómo probarlo end-to-end
 

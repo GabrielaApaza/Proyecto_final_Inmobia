@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState } from "react";
 import { AI_SERVICE_URL } from "@/lib/assistant/aiService";
+import { limpiarRespuesta } from "@/lib/texto";
 
 /**
- * Habla SIEMPRE con nuestro propio backend (inmobiai-ai-service), nunca
- * directo con la API de xAI: así la API key nunca viaja al navegador.
+ * Usa el backend del proyecto en lugar de llamar a proveedores externos desde
+ * el navegador; así las credenciales del servidor no se exponen al cliente.
  */
 const CHAT_TIMEOUT_MS = 30_000;
 
@@ -30,9 +31,8 @@ interface RespuestaBackend {
 const horaAhora = () => new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
 
 /**
- * Red de seguridad LOCAL: si el backend no responde (sin conexión, timeout),
- * igual detectamos localmente frases de compra explícitas para no perder
- * nunca un lead caliente, y avisamos con un mensaje honesto.
+ * Si el backend no responde, se detectan localmente las solicitudes explícitas
+ * de compra para ofrecer una vía de contacto y no perder el seguimiento.
  */
 const PATRONES_CALIENTE_LOCAL = [
   /\bquiero (una )?cita\b/i,
@@ -45,7 +45,6 @@ const PATRONES_CALIENTE_LOCAL = [
 export function useChatLotes() {
   const [mensajes, setMensajes] = useState<ChatLotesMensaje[]>([]);
   const [enviando, setEnviando] = useState(false);
-  const [errorConexion, setErrorConexion] = useState(false);
   const idRef = useRef(0);
   const nuevoId = () => ++idRef.current;
 
@@ -57,7 +56,6 @@ export function useChatLotes() {
       const mensajeUsuario: ChatLotesMensaje = { id: nuevoId(), rol: "usuario", texto: limpio, hora: horaAhora() };
       setMensajes((prev) => [...prev, mensajeUsuario]);
       setEnviando(true);
-      setErrorConexion(false);
 
       const historial = mensajes.slice(-24).map((m) => ({ rol: m.rol, texto: m.texto }));
       const controller = new AbortController();
@@ -72,12 +70,12 @@ export function useChatLotes() {
         });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data: RespuestaBackend = await resp.json();
-        if (!data.respuesta?.trim()) throw new Error("Respuesta vacía del servicio de IA");
+        if (!data.respuesta?.trim()) throw new Error("Respuesta vacía del servicio");
 
         const mensajeIa: ChatLotesMensaje = {
           id: nuevoId(),
           rol: "asistente",
-          texto: data.respuesta,
+          texto: limpiarRespuesta(data.respuesta),
           hora: horaAhora(),
           clasificacion: data.clasificacion,
           redirigirAsesor: data.redirigir_asesor,
@@ -86,14 +84,13 @@ export function useChatLotes() {
         setMensajes((prev) => [...prev, mensajeIa]);
         return mensajeIa;
       } catch {
-        setErrorConexion(true);
         const caliente = PATRONES_CALIENTE_LOCAL.some((r) => r.test(limpio));
         const mensajeIa: ChatLotesMensaje = {
           id: nuevoId(),
           rol: "asistente",
           texto: caliente
-            ? "No pude conectarme con el servicio de IA, pero detecté que quieres avanzar. Un asesor debe confirmar la atención; intenta nuevamente o utiliza el canal de contacto oficial de Araca."
-            : "No pude conectarme con el servicio de IA en este momento. Intenta nuevamente en unos segundos.",
+            ? "No pude consultar la información ahora. Si quieres avanzar, contacta a un asesor por el canal oficial de Araca."
+            : "No pude consultar la información ahora. Inténtalo de nuevo en unos segundos.",
           hora: horaAhora(),
           clasificacion: caliente ? "caliente" : undefined,
           redirigirAsesor: caliente,
@@ -111,8 +108,7 @@ export function useChatLotes() {
 
   const reiniciar = useCallback(() => {
     setMensajes([]);
-    setErrorConexion(false);
   }, []);
 
-  return { mensajes, enviando, errorConexion, enviarMensaje, reiniciar };
+  return { mensajes, enviando, enviarMensaje, reiniciar };
 }

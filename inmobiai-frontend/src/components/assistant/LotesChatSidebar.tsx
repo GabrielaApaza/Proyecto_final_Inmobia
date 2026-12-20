@@ -4,67 +4,92 @@ import {
   Send,
   X,
   Loader2,
-  ShieldCheck,
   RotateCcw,
   MessageCircle,
+  UserRound,
 } from "lucide-react";
 import clsx from "clsx";
 import { useChatLotes, type ChatLotesMensaje } from "@/lib/hooks/useChatLotes";
-import { enlaceWhatsAppAraca } from "@/lib/assistant/contact";
+import { contextoConversacionParaContacto, enlaceWhatsAppAraca } from "@/lib/assistant/contact";
+import AdvisorFollowUpForm from "@/components/assistant/AdvisorFollowUpForm";
 
 const SUGERENCIAS = [
-  "Quiero algo económico",
-  "Busco un lote amplio",
-  "Busco un lugar para descansar en el campo",
-  "Quiero invertir",
-  "¿Qué formas de pago tienen?",
-  "Quiero agendar una visita",
+  "Proyectos",
+  "Pagos",
+  "Visitas",
 ];
 
-function Burbuja({ mensaje }: { mensaje: ChatLotesMensaje }) {
+function Burbuja({
+  mensaje,
+  historial,
+  onSolicitarAsesor,
+}: {
+  mensaje: ChatLotesMensaje;
+  historial: ChatLotesMensaje[];
+  onSolicitarAsesor: () => void;
+}) {
   const esUsuario = mensaje.rol === "usuario";
+  const contexto = contextoConversacionParaContacto(historial.map((item) => ({
+    role: item.rol,
+    content: item.texto,
+  })));
   return (
     <div className={clsx("flex w-full gap-2.5", esUsuario ? "justify-end" : "justify-start")}>
-      {!esUsuario && (
-        <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-800 text-gold-300 shadow-sm">
-          <MessageSquareText className="h-3.5 w-3.5" />
-        </div>
-      )}
-      <div className={clsx("flex max-w-[82%] flex-col gap-1.5", esUsuario ? "items-end" : "items-start")}>
+      <div className={clsx("flex max-w-[88%] flex-col gap-1.5", esUsuario ? "items-end" : "items-start")}>
         <div className={clsx(
-          "rounded-2xl border px-4 py-3 text-[13.5px] leading-6 shadow-sm",
-          esUsuario ? "rounded-br-sm border-brand-800 bg-brand-800 text-white" : "rounded-bl-sm border-ink-200 bg-white text-ink-800"
+          "whitespace-pre-line break-words rounded-2xl px-4 py-3 text-[14px] leading-6",
+          esUsuario ? "rounded-br-md bg-brand-800 text-white" : "rounded-bl-md border border-ink-100 bg-white text-ink-800"
         )}>
           {mensaje.texto}
         </div>
-        <p className={clsx("px-0.5 text-[10px] font-medium text-ink-500", esUsuario && "text-right")}>{mensaje.hora}</p>
+        <p className={clsx("px-0.5 text-[11.5px] text-ink-500", esUsuario && "text-right")}>{mensaje.hora}</p>
         {!esUsuario && mensaje.clasificacion === "caliente" && mensaje.redirigirAsesor && (
-          <a
-            href={enlaceWhatsAppAraca(`Hola, conversé con el asistente de Araca. ${mensaje.consultaOriginal ?? "Quisiera recibir información sobre los proyectos."}`)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-signal-green px-3 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-green-700"
-          >
-            <MessageCircle className="h-3.5 w-3.5" /> Contactar asesor por WhatsApp
-          </a>
+          <div className="mt-1 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onSolicitarAsesor}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-800 px-3 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-brand-900"
+            >
+              <UserRound className="h-3.5 w-3.5" /> Pedir que me contacten
+            </button>
+            <a
+              href={enlaceWhatsAppAraca(`Hola, quiero continuar con esta consulta. Este es el contexto:\n${contexto}`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-signal-green/40 px-3 py-2 text-[12px] font-semibold text-signal-green transition hover:bg-signal-green-bg"
+            >
+              <MessageCircle className="h-3.5 w-3.5" /> Seguir por WhatsApp
+            </a>
+          </div>
         )}
       </div>
-      {esUsuario && (
-        <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gold-200 text-brand-800 shadow-sm">
-          <span className="text-[11px] font-bold">Tú</span>
-        </div>
-      )}
     </div>
   );
 }
 
-export default function LotesChatSidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () => void }) {
-  const { mensajes, enviando, errorConexion, enviarMensaje, reiniciar } = useChatLotes();
+export default function LotesChatSidebar({
+  abierto,
+  onCerrar,
+  lado = "derecha",
+}: {
+  abierto: boolean;
+  onCerrar: () => void;
+  /** "izquierda" se ancla junto a la barra lateral del CRM (248px); "derecha" al borde de la pantalla. */
+  lado?: "izquierda" | "derecha";
+}) {
+  const { mensajes, enviando, enviarMensaje, reiniciar } = useChatLotes();
   const [texto, setTexto] = useState("");
+  const [mostrarSeguimiento, setMostrarSeguimiento] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    const container = scrollRef.current;
+    if (!container) return;
+    if (mensajes.length === 0 && !enviando) {
+      container.scrollTo({ top: 0 });
+      return;
+    }
+    container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
   }, [mensajes, enviando]);
 
   async function manejarEnvio(valor?: string) {
@@ -76,23 +101,30 @@ export default function LotesChatSidebar({ abierto, onCerrar }: { abierto: boole
 
   function iniciarNuevaConversacion() {
     reiniciar();
+    setMostrarSeguimiento(false);
   }
 
   if (!abierto) return null;
 
   return (
-    <div className="fixed inset-y-0 left-64 z-30 flex w-[390px] flex-col border-r border-ink-200 bg-[#f7f4ed] shadow-elevated animate-in fade-in slide-in-from-left-2 duration-200">
-      {/* Encabezado */}
-      <div className="flex items-center justify-between border-b border-ink-100 bg-white px-4 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-gold-300">
-            <MessageSquareText className="h-4 w-4" />
+    <div
+      role="dialog"
+      aria-label="Chat de proyectos y lotes"
+      className={clsx(
+        "fixed inset-y-0 z-30 flex w-[min(390px,100vw)] flex-col bg-white shadow-elevated animate-in fade-in duration-200",
+        lado === "izquierda"
+          ? "left-0 border-r border-ink-200 slide-in-from-left-2 lg:left-[248px]"
+          : "right-0 border-l border-ink-200 slide-in-from-bottom-3"
+      )}
+    >
+      <div className="flex items-center justify-between border-b border-ink-100 px-5 py-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700">
+            <MessageSquareText className="h-4 w-4" strokeWidth={1.8} />
           </div>
-          <div className="leading-tight">
-            <p className="text-[13.5px] font-semibold text-ink-900">Chat de lotes</p>
-            <p className="flex items-center gap-1 text-[11px] font-medium text-ink-600">
-              <ShieldCheck className="h-3 w-3" /> Entrenado solo con Araca Inmobiliaria
-            </p>
+          <div className="min-w-0 leading-tight">
+            <p className="text-[14px] font-semibold text-ink-900">Proyectos y lotes</p>
+            <p className="mt-0.5 text-[12px] text-ink-500">Precios, ubicaciones y formas de pago</p>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -105,71 +137,73 @@ export default function LotesChatSidebar({ abierto, onCerrar }: { abierto: boole
         </div>
       </div>
 
-      {/* Mensajes */}
-      <div ref={scrollRef} className="flex-1 space-y-5 overflow-y-auto bg-[#eee9df] px-5 py-6">
+      <div ref={scrollRef} className="flex-1 space-y-5 overflow-y-auto bg-ink-50 px-5 py-6">
         {mensajes.length === 0 && (
-          <div className="mx-auto flex h-full max-w-[290px] flex-col items-center justify-center gap-3 rounded-3xl border border-ink-200 bg-[#fffdf8] px-6 text-center shadow-sm">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-800 text-gold-300 shadow-md">
-              <MessageSquareText className="h-5 w-5" />
-            </div>
-            <p className="text-[13px] leading-6 text-ink-800">
-              Cuéntame tu caso: si buscas vivir, invertir o descansar, la zona que prefieres y tu presupuesto.
-              Tomo en cuenta lo que ya me contaste para comparar proyectos, metrajes y formas de pago.
+          <div className="mx-auto flex h-full max-w-[310px] flex-col justify-center gap-2 px-2">
+            <p className="font-display text-xl font-medium tracking-tight text-ink-900">¿Qué estás buscando?</p>
+            <p className="text-[14px] leading-6 text-ink-600">
+              Cuéntame qué zona, tamaño o presupuesto tienes en mente.
             </p>
           </div>
         )}
 
         {mensajes.map((m) => (
-          <Burbuja key={m.id} mensaje={m} />
+          <Burbuja
+            key={m.id}
+            mensaje={m}
+            historial={mensajes}
+            onSolicitarAsesor={() => setMostrarSeguimiento(true)}
+          />
         ))}
 
         {enviando && (
           <div className="flex items-center gap-2 text-[12px] font-medium text-ink-600">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Escribiendo…
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Un momento…
           </div>
-        )}
-
-        {errorConexion && (
-          <p role="status" className="rounded-lg bg-signal-amber-bg px-3 py-2 text-[11.5px] text-signal-amber">
-            No se pudo contactar al servicio de IA. La respuesta puede ser limitada; vuelve a intentarlo en unos segundos.
-          </p>
         )}
       </div>
 
-      {/* Sugerencias */}
-      <div className="flex flex-wrap gap-1.5 border-t border-ink-100 bg-white px-4 py-2.5">
+      <div className="flex flex-wrap gap-2 border-t border-ink-100 px-5 py-3">
         {SUGERENCIAS.map((s) => (
           <button
             key={s}
             onClick={() => manejarEnvio(s)}
             disabled={enviando}
-            className="rounded-full border border-ink-300 bg-white px-2.5 py-1 text-[11.5px] font-medium text-ink-700 shadow-sm hover:border-brand-400 hover:bg-brand-50 hover:text-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-full border border-ink-200 bg-white px-3 py-1.5 text-[12px] text-ink-600 transition-colors hover:border-brand-300 hover:text-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {s}
           </button>
         ))}
       </div>
 
-      {/* Entrada */}
-      <div className="flex items-center gap-2 border-t border-ink-100 bg-white px-4 py-3">
+      <div className="flex items-center gap-2 border-t border-ink-100 px-5 py-4">
         <input
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && manejarEnvio()}
-          placeholder="Pregunta sobre proyectos, precios o pagos…"
-          aria-label="Escribe tu consulta inmobiliaria"
+          placeholder="Escribe tu pregunta…"
+          aria-label="Escribe tu pregunta"
           disabled={enviando}
-          className="flex-1 rounded-xl border border-ink-300 bg-white px-3 py-2.5 text-[13px] font-medium text-ink-800 placeholder:text-ink-500 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
+          className="min-w-0 flex-1 rounded-full border border-ink-200 bg-white px-4 py-3 text-[14px] text-ink-800 placeholder:text-ink-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-50"
         />
         <button
           onClick={() => manejarEnvio()}
           disabled={!texto.trim() || enviando}
-          aria-label="Enviar consulta"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-600 text-white hover:bg-gold-700 disabled:cursor-not-allowed disabled:opacity-40"
+          aria-label="Enviar mensaje"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-800 text-white transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Send className="h-4 w-4" />
         </button>
       </div>
+      {mostrarSeguimiento && (
+        <AdvisorFollowUpForm
+          mensajes={mensajes.map((mensaje) => ({
+            role: mensaje.rol,
+            content: mensaje.texto,
+          }))}
+          onClose={() => setMostrarSeguimiento(false)}
+        />
+      )}
     </div>
   );
 }

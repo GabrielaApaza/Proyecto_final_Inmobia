@@ -140,6 +140,7 @@ class WhatsAppServiceTest {
                 .build();
         when(usuarios.findByEmail("ana@araca.com")).thenReturn(Optional.of(ana));
         when(usuarios.findByEmail("camila@araca.com")).thenReturn(Optional.of(camila));
+        when(usuarios.findAll()).thenReturn(List.of(ana, camila));
         when(clientes.findByWhatsappId(anyString())).thenReturn(Optional.empty());
         when(clientes.findByTelefono(anyString())).thenReturn(Optional.empty());
         when(clientes.save(any(Cliente.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -149,12 +150,52 @@ class WhatsAppServiceTest {
         when(mensajes.save(any(MensajeConversacion.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         service.recibirMeta(metaPayload("phone-id-ana", "987654321", "wamid.ana", "Cliente de Ana"));
-        service.recibirMeta(metaPayload("phone-id-asesora-demo", "987654322", "wamid.asesora-demo", "Cliente de Asesora Demo A"));
+        service.recibirMeta(metaPayload("phone-id-camila", "987654322", "wamid.camila", "Cliente de Camila"));
 
         var clientCaptor = org.mockito.ArgumentCaptor.forClass(Cliente.class);
         verify(clientes, org.mockito.Mockito.times(2)).save(clientCaptor.capture());
         assertSame(ana, clientCaptor.getAllValues().get(0).getAsesor());
         assertSame(camila, clientCaptor.getAllValues().get(1).getAsesor());
+    }
+
+    @Test
+    void includesWebChatRequestsInTheTeamInbox() {
+        Cliente cliente = Cliente.builder()
+                .id(10L)
+                .nombre("Cliente de chat")
+                .telefono("+51987654321")
+                .build();
+        Conversacion conversacion = Conversacion.builder()
+                .id(20L)
+                .cliente(cliente)
+                .canal("CHAT_IA")
+                .estado("PENDIENTE")
+                .build();
+        MensajeConversacion message = MensajeConversacion.builder()
+                .id(30L)
+                .conversacion(conversacion)
+                .autorTipo("CLIENTE")
+                .contenido("Busco un lote amplio.")
+                .metadata(Map.of())
+                .build();
+        ConversacionRepository conversaciones = mock(ConversacionRepository.class);
+        MensajeConversacionRepository mensajes = mock(MensajeConversacionRepository.class);
+        WhatsAppService service = new WhatsAppService(
+                mock(ClienteRepository.class),
+                mock(UsuarioRepository.class),
+                conversaciones,
+                mensajes
+        );
+        when(conversaciones.findByCanalInOrderByUltimaActividadDesc(List.of("WHATSAPP", "CHAT_IA")))
+                .thenReturn(List.of(conversacion));
+        when(mensajes.findByConversacion_IdOrderByCreadoEnAsc(20L)).thenReturn(List.of(message));
+
+        var result = service.listarConversaciones("gerencia@example.com", true);
+
+        assertEquals(1, result.size());
+        assertEquals("CHAT_IA", result.get(0).channel());
+        assertEquals("Cliente de chat", result.get(0).clientName());
+        assertEquals("Busco un lote amplio.", result.get(0).messages().get(0).content());
     }
 
     @Test

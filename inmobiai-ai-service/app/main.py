@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers import lead_scoring, recomendador, conversaciones, copiloto, chat_lotes
+from app.services.xai_client import xai_habilitado
 
 app = FastAPI(
     title="InmobIA AI Service",
@@ -43,4 +44,8 @@ app.include_router(chat_lotes.router, prefix="/api/v1", tags=["Chat de Lotes"])
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "inmobiai-ai-service"}
+    return {
+        "status": "ok",
+        "service": "inmobiai-ai-service",
+        "ai_mode": "xai" if xai_habilitado() else "reglas_locales",
+    }

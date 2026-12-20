@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { calcularScore } from "@/lib/assistant/scoring";
-import type { ScoreLevel } from "@/data/mockData";
+import type { ScoreLevel } from "@/types/crm";
 
 export interface LeadSesion {
   id: string;
@@ -44,7 +44,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const crearProspecto: AppStateValue["crearProspecto"] = ({ nombre, telefono, proyecto }) => {
     const resultado = calcularScore({
-      origen: "Asesor virtual",
+      origen: "Chat web",
       etapa: "Prospecto",
       numeroInteracciones: 1,
       diasSinContacto: 0,

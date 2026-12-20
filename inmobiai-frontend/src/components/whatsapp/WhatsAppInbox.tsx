@@ -13,7 +13,7 @@ async function obtenerConversaciones(token: string): Promise<WhatsAppConversatio
   if (!response.ok) {
     throw new Error(response.status === 401 || response.status === 403
       ? "Tu sesión no tiene acceso a la bandeja de WhatsApp."
-      : `No se pudo cargar la bandeja (HTTP ${response.status}).`);
+      : "No pudimos cargar la bandeja. Inténtalo de nuevo.");
   }
   return await response.json() as WhatsAppConversation[];
 }
@@ -28,6 +28,7 @@ interface WhatsAppMessage {
 interface WhatsAppConversation {
   id: number;
   clientId: number;
+  channel: "WHATSAPP" | "CHAT_IA";
   clientName: string;
   phone: string;
   advisorName: string | null;
@@ -148,9 +149,9 @@ export default function WhatsAppInbox() {
     <Panel className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-lg font-bold text-ink-900">Bandeja WhatsApp · piloto Meta Ads</h2>
+          <h2 className="font-display text-lg font-bold text-ink-900">Bandeja de conversaciones</h2>
           <p className="mt-1 text-[12px] text-ink-500">
-            Leads nuevos entrantes, atribución del anuncio y respuestas desde el número oficial de Araca.
+            Conversaciones de WhatsApp y solicitudes del chat web asignadas al equipo.
           </p>
         </div>
         <button
@@ -166,7 +167,7 @@ export default function WhatsAppInbox() {
 
       {!token ? (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
-          Inicia sesión con una cuenta real del backend para abrir la bandeja del piloto.
+          Inicia sesión con tu cuenta del equipo para abrir la bandeja.
         </p>
       ) : error && (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">{error}</p>
@@ -177,7 +178,7 @@ export default function WhatsAppInbox() {
           {conversaciones.length === 0 && !cargando && !error && (
             <div className="rounded-xl border border-dashed border-ink-200 p-5 text-center text-[12px] text-ink-500">
               <MessageCircle className="mx-auto mb-2 h-5 w-5" />
-              Aún no han llegado mensajes de WhatsApp.
+              Aún no hay conversaciones asignadas.
             </div>
           )}
           {conversaciones.map((conversation) => (
@@ -193,14 +194,19 @@ export default function WhatsAppInbox() {
             >
               <span className="flex items-start justify-between gap-2">
                 <span className="truncate text-[13px] font-bold text-ink-900">{conversation.clientName}</span>
-                <span className="shrink-0 text-[10px] text-ink-400">{formatDate(conversation.lastActivity)}</span>
+                <span className="shrink-0 text-[11.5px] text-ink-400">{formatDate(conversation.lastActivity)}</span>
               </span>
-              <span className="mt-1 block text-[11px] text-ink-500">{conversation.phone}</span>
-              <span className="mt-2 block truncate text-[11px] text-ink-600">
+              <span className="mt-1 block text-[12px] text-ink-500">{conversation.phone}</span>
+              <span className={`mt-2 inline-flex rounded-full px-2 py-1 text-[11.5px] font-semibold ${
+                conversation.channel === "CHAT_IA" ? "bg-brand-50 text-brand-800" : "bg-signal-green-bg text-signal-green"
+              }`}>
+                {conversation.channel === "CHAT_IA" ? "Chat web" : "WhatsApp"}
+              </span>
+              <span className="mt-2 block truncate text-[12px] text-ink-600">
                 {conversation.messages.at(-1)?.content ?? "Sin mensajes"}
               </span>
               {conversation.adId && (
-                <span className="mt-2 inline-flex max-w-full truncate rounded-full bg-gold-50 px-2 py-1 text-[10px] font-semibold text-gold-800">
+                <span className="mt-2 inline-flex max-w-full truncate rounded-full bg-gold-50 px-2 py-1 text-[11.5px] font-semibold text-gold-800">
                   Meta Ads · {conversation.adHeadline || conversation.adId}
                 </span>
               )}
@@ -213,13 +219,21 @@ export default function WhatsAppInbox() {
             <>
               <div className="border-b border-ink-100 bg-white px-4 py-3">
                 <p className="text-[13px] font-bold text-ink-900">{seleccionada.clientName}</p>
-                <p className="text-[11px] text-ink-500">
+                <p className="text-[12px] text-ink-500">
                   {seleccionada.phone} · Asesor: {seleccionada.advisorName ?? "Sin asignar"}
                 </p>
                 {seleccionada.adId && (
-                  <p className="mt-1 break-words text-[10px] text-ink-500">
+                  <p className="mt-1 break-words text-[11.5px] text-ink-500">
                     Anuncio {seleccionada.adId}{seleccionada.adText ? ` · ${seleccionada.adText}` : ""}
                   </p>
+                )}
+                {seleccionada.channel === "CHAT_IA" && (
+                  <a
+                    href={`tel:${seleccionada.phone.replace(/[^\d+]/g, "")}`}
+                    className="mt-2 inline-flex text-[12px] font-semibold text-brand-800 underline"
+                  >
+                    Llamar al celular registrado
+                  </a>
                 )}
               </div>
               <div className="flex-1 space-y-3 overflow-y-auto p-4">
@@ -229,14 +243,15 @@ export default function WhatsAppInbox() {
                       message.authorType === "CLIENTE" ? "bg-white text-ink-800" : "bg-brand-800 text-white"
                     }`}>
                       <p className="whitespace-pre-wrap break-words">{message.content}</p>
-                      <p className={`mt-1 text-right text-[9px] ${message.authorType === "CLIENTE" ? "text-ink-400" : "text-white"}`}>
+                      <p className={`mt-1 text-right text-[12px] ${message.authorType === "CLIENTE" ? "text-ink-400" : "text-white"}`}>
                         {formatDate(message.createdAt)}
                       </p>
                     </div>
                   </div>
                 ))}
               </div>
-              <form onSubmit={enviarRespuesta} className="flex gap-2 border-t border-ink-100 bg-white p-3">
+              {seleccionada.channel === "WHATSAPP" ? (
+                <form onSubmit={enviarRespuesta} className="flex gap-2 border-t border-ink-100 bg-white p-3">
                 <input
                   value={texto}
                   onChange={(event) => setTexto(event.target.value)}
@@ -254,12 +269,17 @@ export default function WhatsAppInbox() {
                 >
                   {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 </button>
-              </form>
+                </form>
+              ) : (
+                <p className="border-t border-ink-100 bg-white px-4 py-3 text-[12px] leading-5 text-ink-500">
+                  Esta solicitud llegó desde el chat web. El historial completo está arriba; continúa el seguimiento por llamada.
+                </p>
+              )}
             </>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-[12px] text-ink-500">
               <MessageCircle className="mb-2 h-6 w-6 text-brand-700" />
-              Selecciona una conversación para ver el lead y responder.
+              Selecciona una conversación para ver el historial y responder.
             </div>
           )}
         </div>

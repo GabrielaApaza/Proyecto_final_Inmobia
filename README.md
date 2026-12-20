@@ -7,16 +7,17 @@
 > de esta iteración (rediseño del asistente de voz, nuevo chat de lotes con detección de
 > cliente caliente/frío, e integración segura con un LLM), útil como anexo de sustentación.
 
-## ⚠️ Antes de correr el proyecto: configura tu API key
+## Modo gratuito por defecto; API externa opcional
 
-Este proyecto puede conectarse a un LLM (Grok, de xAI) para el asesor de voz y el chat de
-lotes. La key **nunca va en el código ni en el frontend** — solo en un archivo `.env` local,
-que ya está en `.gitignore`.
+El proyecto funciona sin claves externas: el chat de lotes usa su motor local de reglas y
+la voz usa las funciones disponibles en el navegador. xAI/Grok es opcional y puede generar
+cargos; la clave **nunca va en el código ni en el frontend**, solo en un archivo `.env`
+local, que ya está en `.gitignore`.
 
 ```bash
 cp .env.example .env
-# Completa los secretos y valores del entorno que usarás antes de levantar servicios.
-# XAI_API_KEY es opcional; se obtiene en https://console.x.ai
+# XAI_ENABLED permanece en 0 para no llamar a un proveedor de pago.
+# Para habilitar xAI explícitamente, define XAI_API_KEY y cambia XAI_ENABLED=1.
 ```
 
 Para un despliegue con Docker Compose, completa como mínimo `DB_PASSWORD` y `JWT_SECRET`
@@ -24,13 +25,18 @@ con valores aleatorios y únicos; sin ellos el backend no arrancará. Para la pr
 administradora configura también `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_NAME` y
 `BOOTSTRAP_ADMIN_PASSWORD` (12 caracteres o más); elimina la contraseña bootstrap del
 entorno después de crear la cuenta. `ARACA_ADVISOR_INVITE_CODE` habilita el alta individual
-de asesores. Las cuentas y los leads de demostración se cargan solo con el perfil local.
-No reutilices las contraseñas de demostración en una base compartida.
+de asesores.
 
-Si no configuras ninguna key, **el proyecto sigue funcionando igual**: el chat de lotes y el
-asesor de voz caen automáticamente a un motor de reglas local (ver
-`inmobiai-ai-service/app/routers/chat_lotes.py`), así que puedes probar y presentar todo el
-flujo (incluida la detección de cliente caliente) sin depender de ningún servicio externo.
+Para cargar los datos iniciales en PostgreSQL (los dos proyectos con sus lotes, el equipo
+comercial y una cartera de 36 clientes con nombres ficticios, visitas, planes de pago,
+documentos y conversaciones) define `SEED_DATA=true` y `SEED_STAFF_PASSWORD` (12+ caracteres).
+Con `SEED_CLIENT_PASSWORD` se crea además una cuenta de cliente vinculada al portal
+(`lucia.paredes@example.com`). La cartera solo se carga si la tabla de clientes está vacía;
+vuelve a `SEED_DATA=false` cuando empieces a registrar clientes reales.
+
+Sin claves, o con `XAI_ENABLED=0`, el chat funciona con el motor local de reglas y la voz del
+navegador; la detección de intención de compra sigue activa sin llamadas externas. El estado
+se puede comprobar en `/health` (`ai_mode: reglas_locales`).
 
 > 🔒 Si alguna vez pegaste una API key en un chat, un repositorio público o cualquier lugar
 > fuera de tu `.env`, considérala comprometida y **revócala** desde el panel del proveedor
@@ -49,11 +55,12 @@ inmobiai/
 └── docker-compose.yml     Levanta los 3 servicios + PostgreSQL juntos
 ```
 
-## La forma más rápida de verla: solo el frontend
+## Frontend en modo desarrollo
 
-El frontend **no necesita el backend ni Docker** para funcionar de punta a punta — trae toda
-la data comercial (clientes, proyectos, scores, conversaciones) en `src/data/mockData.ts`,
-con la información real de Araca Inmobiliaria, y toda la lógica de IA corre en el navegador.
+El frontend lee todos los datos comerciales (clientes, proyectos, visitas, cuotas,
+conversaciones y estadísticas) del backend y PostgreSQL, así que necesita el backend
+levantado (ver más abajo). Los datos de contacto de la empresa y las formas de pago están en
+`src/lib/catalogo.ts`.
 
 ```bash
 cd inmobiai-frontend
@@ -78,7 +85,9 @@ Abre `http://localhost:5173`.
 - **Detector de oportunidades** — leads abandonados u olvidados, con motivo.
 - **Asesor virtual de voz** — un asistente de voz **real**, con reconocimiento y síntesis de
   voz del navegador (Web Speech API), que entiende preguntas sobre proyectos, precios,
-  ubicación, disponibilidad y formas de pago, agenda visitas (solo sábados y domingos, como
+  ubicación, disponibilidad y formas de pago. Pronuncia precios y metrajes de forma natural
+  y adapta el ritmo si el cliente pide que hable más lento o más rápido, sin servicios de voz
+  de pago. También agenda visitas (solo sábados y domingos, como
   opera Araca) y crea prospectos automáticamente. Disponible en **Más herramientas → Asesor virtual**
   (con entrada de texto) y como widget flotante
   en cualquier página, con un diseño propio (degradé azul-noche/oro, animación de entrada,
@@ -94,24 +103,27 @@ Abre `http://localhost:5173`.
   automáticamente si el cliente está **caliente** (p. ej. "quiero una cita para adquirir el
   lote", "cómo separo", "necesito hablar con un asesor") mediante una capa determinista de
   patrones que actúa como red de seguridad además de la clasificación del LLM, o si está
-  **frío**/solo consultando. Cuando detecta un cliente caliente, muestra de inmediato un botón
-  para contactarlo por WhatsApp con un mensaje prellenado, y registra el prospecto en el CRM.
+  **frío**/solo consultando. Para pedir seguimiento, el cliente puede consentir el registro de
+  su nombre, celular y conversación; la solicitud queda asignada en la bandeja del CRM cuando
+  existe un asesor disponible.
 - **Simulador de cuotas** — calculadora real de amortización (cuota inicial, plazo,
   financiamiento con o sin intereses) con comparación visual entre planes de pago.
-- **Panel de IA** — distribución de scores y objeciones más frecuentes de la cartera.
+- **Estadísticas** — prioridad de la cartera, prospectos y reservas por mes y temas por aclarar.
 
 ### Actualización segura del conocimiento de los asistentes
 
 El conocimiento compartido es curado por el equipo de Araca en
 `inmobiai-ai-service/app/data/conocimiento_lotes.py`; no se entrena ni actualiza con conversaciones
 de clientes. Antes de añadir o cambiar precios, disponibilidad, proyectos o condiciones, una persona
-responsable debe confirmar los datos comerciales. Luego se actualiza `PROYECTOS_APROBADOS_CHAT`
+responsable debe confirmar los datos comerciales. Luego se actualiza `PROYECTOS`
 o `PLANES_PAGO`, se valida con las pruebas del servicio y se despliega/reinicia `inmobiai-ai-service`.
-Por ahora el chat solo expone Residencial San Isidro y El Naranjal; los otros registros de demostración
-o pendientes de validación no se presentan como ofertas confirmadas.
+El precio desde, los metrajes y los lotes disponibles se toman cada 5 minutos del backend
+(`GET /api/v1/public/proyectos`, configurable con `BACKEND_URL` y `CATALOGO_TTL_S`); si el backend
+no responde, el chat usa los últimos valores conocidos.
 
 Los prospectos y visitas que crea el asesor virtual aparecen de inmediato en el Dashboard y
-en la propia página del asesor — es un ciclo real IA → CRM, no una simulación estática.
+en la bandeja del CRM cuando envía una solicitud de seguimiento; las conversaciones y el
+consentimiento quedan guardados en PostgreSQL.
 
 ## Integración híbrida de WhatsApp
 
@@ -156,7 +168,7 @@ prueba operativa, sigue [`docs/PILOTO-META-ADS-WHATSAPP.md`](docs/PILOTO-META-AD
 - `src/lib/hooks/useSpeechRecognition.ts` y `useSpeechSynthesis.ts` — envuelven la Web
   Speech API del navegador con manejo de errores y fallback quando no está disponible.
 - `src/lib/state/AppStateContext.tsx` — estado compartido de sesión (prospectos/visitas
-  creados por la IA) visible en todo el CRM.
+  creados desde el asistente) visible en todo el CRM.
 
 ## Levantar los tres servicios reales (backend + IA + frontend)
 
@@ -165,6 +177,12 @@ Requiere Docker.
 ```bash
 docker compose up --build
 ```
+
+Con `SEED_DATA=true` en `.env` el primer arranque carga los datos iniciales; con `false`
+(valor por defecto) la base empieza vacía, salvo los proyectos que registre el equipo.
+
+Sin Docker, con PostgreSQL instalado localmente: crea la base `inmobiai`, define `DB_PASSWORD`
+y arranca el backend con el perfil `local` (`SPRING_PROFILES_ACTIVE=local`).
 
 La integración Meta necesita además los valores WhatsApp descritos en
 [`docs/PILOTO-META-ADS-WHATSAPP.md`](docs/PILOTO-META-ADS-WHATSAPP.md), así como un backend
@@ -189,6 +207,10 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
+El microservicio carga `XAI_API_KEY` y `XAI_MODEL` desde el `.env` de la raíz
+cuando se ejecuta localmente; en Docker Compose se siguen usando las variables
+de entorno del contenedor.
+
 **Backend Spring Boot** (requiere PostgreSQL corriendo localmente o vía Docker):
 ```bash
 cd inmobiai-backend
@@ -207,8 +229,7 @@ mvn spring-boot:run
 
 1. Completar el `JwtAuthFilter` y el flujo de login/registro en el backend.
 2. Agregar entidades `Lote`, `Visita`, `Reserva` y sus controladores.
-3. Conectar el frontend al backend real (reemplazar `mockData.ts` por llamadas con React Query)
-   y persistir los prospectos/visitas que hoy crea el asesor virtual solo en memoria de sesión.
+3. Persistir los prospectos/visitas que hoy crea el asistente de voz solo en memoria de sesión.
 4. Entrenar un modelo real para lead scoring con datos históricos, y reemplazar la heurística
    compartida (`lead_scoring.py` en el backend de IA y `scoring.ts` en el frontend).
 5. Reemplazar la base de conocimiento estática del asesor virtual (`knowledge.ts`) por un

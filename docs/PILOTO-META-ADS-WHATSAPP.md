@@ -55,19 +55,17 @@ En el equipo que ejecuta la aplicación:
    `:8080`, por lo que todos los dispositivos deben estar en la misma red.
 2. Desde el navegador del asesor abre `http://IP-DEL-EQUIPO:5173`. La IP puede cambiar al
    reconectar la red; consulta la dirección IPv4 del adaptador activo.
-3. Para verificar la interfaz, el catálogo local incluye cuentas demostrativas:
-   - Asesora demo: `asesora.demo@example.invalid` / `asesora-demo-local`
-   - Gerencia demo: `gerencia.demo@example.invalid` / `solo-demo-local`
-4. Estas cuentas y contraseñas son **solo para la base local de demostración**. No las uses
-   en una base compartida ni en producción. Para probar con asesores reales, configura
+3. Con `SEED_DATA=true` el backend crea las cuentas del equipo comercial
+   (`carmen.valdivia@…`, `rosa.quispe@…`, etc.) con la contraseña de `SEED_STAFF_PASSWORD`.
+4. Cambia esas contraseñas antes de compartir la base. Para probar con asesores reales, configura
    `ARACA_ADVISOR_INVITE_CODE` en el backend y registra a cada asesor con su propio correo,
    contraseña y número. Comparte el código de invitación por un canal privado, no en este
    documento.
 5. Si los otros dispositivos no abren la página, revisa que estén en la misma red y que el
    Firewall de Windows permita conexiones entrantes privadas a los puertos `5173` y `8080`.
 
-El perfil local persiste datos en un archivo H2 del proyecto; no es una base multiusuario
-segura para producción y no vuelve el webhook accesible desde internet. Meta no puede
+El perfil local usa tu PostgreSQL de desarrollo; no es una base preparada para producción
+y no vuelve el webhook accesible desde internet. Meta no puede
 conectarse a esta dirección LAN.
 
 ## Datos que debes pedir a cada asesor

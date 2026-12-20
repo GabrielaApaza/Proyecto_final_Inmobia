@@ -1,11 +1,27 @@
+import asyncio
 import unittest
+from unittest.mock import AsyncMock, patch
 
 from app.data.conocimiento_lotes import construir_contexto_texto
-from app.models.schemas import MensajeHistorial
-from app.routers.chat_lotes import _respuesta_reglas
+from app.models.schemas import ChatLotesRequest, MensajeHistorial
+from app.routers.chat_lotes import _respuesta_reglas, chat_lotes
 
 
 class ChatLotesRulesTests(unittest.TestCase):
+    def test_paid_llm_is_not_called_when_disabled(self):
+        async def preguntar():
+            return await chat_lotes(ChatLotesRequest(mensaje="¿Qué formas de pago tienen?"))
+
+        with (
+            patch("app.services.xai_client.XAI_ENABLED", False),
+            patch("app.services.xai_client.XAI_API_KEY", "configured-but-disabled"),
+            patch("app.routers.chat_lotes.chat_completion_json", new_callable=AsyncMock) as modelo,
+        ):
+            response = asyncio.run(preguntar())
+
+        modelo.assert_not_awaited()
+        self.assertIn("Al contado", response.respuesta)
+
     def test_context_contains_only_approved_projects(self):
         context = construir_contexto_texto()
 
@@ -18,9 +34,18 @@ class ChatLotesRulesTests(unittest.TestCase):
         response = _respuesta_reglas("Cuéntame más sobre El Naranjal")
 
         self.assertIn("S/ 13,500", response.respuesta)
-        self.assertIn("200–525 m²", response.respuesta)
-        self.assertIn("11 unidades", response.respuesta)
-        self.assertIn("reconfirmarse", response.respuesta)
+        self.assertIn("de 200 a 525 m²", response.respuesta)
+        self.assertIn("11 lotes", response.respuesta)
+        self.assertIn("calcule la cuota", response.respuesta)
+        self.assertEqual(response.respuesta.count("El Naranjal"), 1)
+        self.assertEqual(response.respuesta.count("200"), 1)
+
+    def test_recommendation_mentions_project_once_without_repeating_details(self):
+        response = _respuesta_reglas("Quiero un lote amplio")
+
+        self.assertEqual(response.respuesta.count("El Naranjal"), 1)
+        self.assertEqual(response.respuesta.count("200"), 1)
+        self.assertEqual(response.respuesta.count("campiña"), 1)
 
     def test_payment_question_explains_available_options(self):
         response = _respuesta_reglas("¿Qué formas de pago tienen?")
@@ -47,14 +72,29 @@ class ChatLotesRulesTests(unittest.TestCase):
     def test_unverified_project_is_not_presented_as_an_offer(self):
         response = _respuesta_reglas("¿Cuánto cuesta Pampa de Yura?")
 
-        self.assertIn("No tengo información comercial validada", response.respuesta)
+        self.assertIn("no está entre los proyectos que Araca vende hoy", response.respuesta)
         self.assertNotIn("S/ 9,900", response.respuesta)
 
     def test_external_question_is_kept_out_of_scope(self):
         response = _respuesta_reglas("¿Qué clima hará mañana?")
 
-        self.assertIn("exclusivamente con información aprobada", response.respuesta)
+        self.assertIn("solo puedo ayudarte con los lotes de Araca", response.respuesta)
+        self.assertNotIn("Siento que", response.respuesta)
         self.assertNotIn("temperatura", response.respuesta.lower())
+
+    def test_unrelated_question_without_known_keyword_is_kept_out_of_scope(self):
+        response = _respuesta_reglas("¿Me ayudas a programar una aplicación?")
+
+        self.assertIn("solo puedo ayudarte con los lotes de Araca", response.respuesta)
+        self.assertNotIn("código", response.respuesta.lower())
+
+    def test_real_estate_problem_is_kept_in_scope_and_guides_a_choice(self):
+        response = _respuesta_reglas("Me preocupa endeudarme al comprar un lote para vivir.")
+
+        self.assertNotIn("exclusivamente con los proyectos", response.respuesta)
+        self.assertTrue(
+            any(term in response.respuesta.lower() for term in ("presupuesto", "precio", "proyecto"))
+        )
 
     def test_travel_case_uses_confirmed_countryside_and_payment_details(self):
         response = _respuesta_reglas(
@@ -63,12 +103,12 @@ class ChatLotesRulesTests(unittest.TestCase):
         )
 
         self.assertIn("El Naranjal", response.respuesta)
-        self.assertIn("al frente de la campiña", response.respuesta)
+        self.assertIn("frente a la campiña", response.respuesta)
         self.assertIn("S/ 13,500", response.respuesta)
         self.assertIn("cercanía a playas", response.respuesta)
         self.assertIn("12 meses sin intereses", response.respuesta)
         self.assertIn("24 meses sin intereses", response.respuesta)
-        self.assertIn("no puedo calcular una cuota mensual", response.respuesta.lower())
+        self.assertIn("al mes en 12 meses", response.respuesta)
 
     def test_preferences_are_retained_when_customer_asks_about_payments_later(self):
         response = _respuesta_reglas(
@@ -88,7 +128,7 @@ class ChatLotesRulesTests(unittest.TestCase):
     def test_beach_proximity_is_not_invented_when_no_project_matches(self):
         response = _respuesta_reglas("Quiero un lote cerca de la playa")
 
-        self.assertIn("no tengo información comercial aprobada", response.respuesta.lower())
+        self.assertIn("no tengo datos que confirmen cercanía a playas", response.respuesta.lower())
         self.assertNotIn("cerca de la playa está", response.respuesta.lower())
 
     def test_underspecified_getaway_goal_asks_for_field_or_beach(self):
@@ -110,8 +150,46 @@ class ChatLotesRulesTests(unittest.TestCase):
     def test_numeric_budget_is_respected_before_recommending(self):
         response = _respuesta_reglas("Tengo 12 mil soles y quiero algo amplio.")
 
-        self.assertIn("no encuentro un proyecto aprobado", response.respuesta.lower())
+        self.assertIn("no encuentro un proyecto que entre completo", response.respuesta.lower())
         self.assertIn("S/ 13,500", response.respuesta)
+
+
+    def test_greeting_presents_both_projects_with_prices(self):
+        response = _respuesta_reglas("Hola")
+
+        self.assertIn("Residencial San Isidro", response.respuesta)
+        self.assertIn("El Naranjal", response.respuesta)
+        self.assertIn("S/ 13,", response.respuesta)
+
+    def test_payment_question_for_project_gives_reference_installment(self):
+        response = _respuesta_reglas("¿Cómo puedo pagar un lote en Residencial San Isidro?")
+
+        self.assertIn("24 meses sin intereses", response.respuesta)
+        self.assertIn("al mes en 12 meses", response.respuesta)
+
+    def test_live_catalog_updates_prices_and_stock(self):
+        from app.data.conocimiento_lotes import PROYECTOS
+        from app.services.catalogo import aplicar_catalogo
+
+        original = [dict(p) for p in PROYECTOS]
+        try:
+            n = aplicar_catalogo([{"nombre": "El Naranjal", "precioDesde": 14200.0, "unidadesDisponibles": 9,
+                                   "loteMinM2": 201, "loteMaxM2": 520, "estado": "ULTIMOS_LOTES"}])
+            self.assertEqual(n, 1)
+            response = _respuesta_reglas("Cuéntame de El Naranjal")
+            self.assertIn("S/ 14,200", response.respuesta)
+            self.assertIn("9 lotes", response.respuesta)
+        finally:
+            for proyecto, copia in zip(PROYECTOS, original):
+                proyecto.clear()
+                proyecto.update(copia)
+
+    def test_answers_have_no_emojis_or_markdown(self):
+        for pregunta in ("Hola", "Compara los proyectos", "¿Qué formas de pago tienen?", "Cuéntame de El Naranjal"):
+            texto = _respuesta_reglas(pregunta).respuesta
+            self.assertNotIn("**", texto)
+            self.assertNotIn("•", texto)
+            self.assertFalse(any(ord(c) > 0x2600 and c not in "–²" for c in texto), texto)
 
 
 if __name__ == "__main__":

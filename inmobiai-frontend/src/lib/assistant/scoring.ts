@@ -1,11 +1,11 @@
-// Heurística de score de lead, alineada 1:1 con inmobiai-ai-service/app/routers/lead_scoring.py
-// para que el comportamiento del CRM y el del microservicio de IA sean consistentes.
+// Replica la ponderación de lead_scoring.py para mantener el mismo criterio
+// en el CRM y en el servicio de datos.
 
-import type { Cliente, ScoreLevel } from "@/data/mockData";
+import type { Cliente, ScoreLevel } from "@/types/crm";
 
 const PESO_ORIGEN: Record<Cliente["origen"], number> = {
   Referido: 20,
-  "Asesor virtual": 8,
+  "Chat web": 8,
   Llamada: 15,
   WhatsApp: 12,
   "Formulario web": 5,
@@ -61,11 +61,11 @@ export function calcularScore(input: ScoreInput): ScoreResultado {
   return {
     score,
     nivel,
-    explicacion: `Score de ${score}/100 — ${razones.join("; ")}.`,
+    explicacion: `${nivel} prioridad de seguimiento (${score}/100): ${razones.join("; ")}.`,
   };
 }
 
-/** Prioriza una lista de clientes combinando score y recencia, igual que haría el copiloto comercial. */
+/** Ordena clientes por prioridad y tiempo desde el último contacto. */
 export function priorizarClientes(clientes: Cliente[]): Cliente[] {
   return [...clientes].sort((a, b) => {
     const pesoEtapaA = PESO_ETAPA[a.etapa] ?? 0;

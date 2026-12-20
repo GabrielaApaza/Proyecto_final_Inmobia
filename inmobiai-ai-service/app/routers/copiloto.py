@@ -3,11 +3,9 @@ Copiloto Comercial
 
 Responde preguntas de los asesores ("¿a quién contacto primero?", "¿qué le
 ofrezco a X?") combinando datos del CRM con la base de conocimiento de la
-inmobiliaria. En producción esto sería un pipeline RAG real: recuperar
-contexto relevante (clientes, proyectos, políticas) desde la base de datos /
-almacén vectorial y pasarlo a un LLM con un prompt que le prohíba inventar
-información fuera de ese contexto. Aquí se simula la salida con reglas fijas
-para que el endpoint sea funcional sin depender de credenciales de un LLM externo.
+inmobiliaria. El CRM responde estas preguntas con la cartera real desde el frontend
+(copilotoEngine.ts); este endpoint queda como respaldo con orientaciones generales
+y no menciona clientes concretos.
 """
 
 from fastapi import APIRouter
@@ -23,11 +21,10 @@ def preguntar_copiloto(payload: CopilotoRequest) -> CopilotoResponse:
     if "primero" in pregunta or "prioridad" in pregunta:
         return CopilotoResponse(
             respuesta=(
-                "Contacta primero al Cliente Demo 03 (CL-1039). Tiene una reserva activa con "
-                "cuota de separación pendiente de confirmar y su score es 91/100. Un retraso aquí "
-                "puede enfriar la decisión de compra."
+                "Empieza por quienes tienen una reserva activa y luego por los interesados con prioridad "
+                "alta que llevan más de tres días sin contacto: un retraso ahí puede enfriar la compra."
             ),
-            clientes_referenciados=[1039],
+            clientes_referenciados=[],
         )
 
     if "ofrec" in pregunta:

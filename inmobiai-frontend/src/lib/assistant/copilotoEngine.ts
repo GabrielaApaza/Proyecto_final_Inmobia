@@ -1,5 +1,5 @@
-import type { Cliente } from "@/data/mockData";
-import { proyectos } from "@/data/mockData";
+import type { Cliente } from "@/types/crm";
+import { proyectos } from "@/lib/catalogo";
 import { priorizarClientes } from "@/lib/assistant/scoring";
 
 function fmtSoles(n: number) {
@@ -64,10 +64,10 @@ export function responderCopiloto(preguntaOriginal: string, clientes: Cliente[])
       coincidencias = coincidencias.filter((cliente) => cliente.diasSinContacto >= 3);
     }
 
-    if (coincidencias.length === 0) return "No encontré clientes que coincidan con esos filtros en la cartera cargada.";
+    if (coincidencias.length === 0) return "No encontré clientes con esos datos en la cartera.";
     const ordenados = [...coincidencias].sort((a, b) => b.score - a.score || b.diasSinContacto - a.diasSinContacto);
     const filas = ordenados.slice(0, 12).map((cliente) =>
-      `• ${cliente.nombre} (${cliente.id}) — ${cliente.etapa}; ${cliente.proyectoInteres}; asesor: ${cliente.asesor}; score ${cliente.score}/100; ${cliente.diasSinContacto} día(s) sin contacto`
+      `– ${cliente.nombre} — ${cliente.etapa}; ${cliente.proyectoInteres}; asesor: ${cliente.asesor}; prioridad ${cliente.score}/100; ${cliente.diasSinContacto} día(s) sin contacto`
     );
     const titulo = [
       etapaSolicitada,
@@ -76,7 +76,7 @@ export function responderCopiloto(preguntaOriginal: string, clientes: Cliente[])
       asesorSolicitado ? `asesor ${asesorSolicitado}` : "",
       /sin contacto|atrasad|pendiente|urgente/.test(pregunta) ? "seguimiento pendiente" : "",
     ].filter(Boolean).join(" · ");
-    return `Listado ${titulo ? `(${titulo})` : "de clientes"}: ${coincidencias.length} resultado(s).${coincidencias.length > 12 ? " Muestro los primeros 12, priorizados por score." : ""}\n${filas.join("\n")}`;
+    return `Clientes ${titulo ? `(${titulo})` : "de la lista"}: ${coincidencias.length} resultado(s).${coincidencias.length > 12 ? " Muestro los primeros 12, ordenados por prioridad." : ""}\n${filas.join("\n")}`;
   }
 
   if (/rendimiento|ranking|reporte|informe|resumen|por asesor/.test(pregunta) && /asesor|equipo|comercial/.test(pregunta)) {
@@ -89,15 +89,15 @@ export function responderCopiloto(preguntaOriginal: string, clientes: Cliente[])
       const scoreAlto = cartera.filter((cliente) => cliente.scoreLevel === "Alta").length;
       return { asesor, cartera, reservas, visitas, seguimiento, scoreAlto };
     }).sort((a, b) => b.cartera.length - a.cartera.length);
-    return `Rendimiento de cartera por asesor (datos cargados):\n${filas.map((fila) =>
-      `• ${fila.asesor}: ${fila.cartera.length} cliente(s), ${fila.scoreAlto} con score alto, ${fila.visitas} visita(s), ${fila.reservas} reserva(s), ${fila.seguimiento} seguimiento(s) pendiente(s)`
+    return `Cartera por asesor:\n${filas.map((fila) =>
+      `– ${fila.asesor}: ${fila.cartera.length} cliente(s), ${fila.scoreAlto} con prioridad alta, ${fila.visitas} visita(s), ${fila.reservas} reserva(s), ${fila.seguimiento} seguimiento(s) pendiente(s)`
     ).join("\n")}`;
   }
 
   if (/origen|canal de entrada|fuente de leads/.test(pregunta)) {
     const origenes = [...new Set(clientes.map((cliente) => cliente.origen))];
-    return `Leads por origen (cartera cargada):\n${origenes.map((origen) =>
-      `• ${origen}: ${clientes.filter((cliente) => cliente.origen === origen).length}`
+    return `Prospectos por origen:\n${origenes.map((origen) =>
+      `– ${origen}: ${clientes.filter((cliente) => cliente.origen === origen).length}`
     ).join("\n")}`;
   }
 
@@ -108,7 +108,7 @@ export function responderCopiloto(preguntaOriginal: string, clientes: Cliente[])
         interesados: clientes.filter((c) => c.proyectoInteres === p.nombre).length,
       }))
       .sort((a, b) => b.interesados - a.interesados);
-    return `Proyectos con más clientes en la cartera cargada:\n${ranking.slice(0, 5).map((p, index) =>
+    return `Proyectos con más clientes interesados:\n${ranking.slice(0, 5).map((p, index) =>
       `${index + 1}. ${p.nombre}: ${p.interesados} cliente(s)`
     ).join("\n")}`;
   }
@@ -117,27 +117,27 @@ export function responderCopiloto(preguntaOriginal: string, clientes: Cliente[])
     const detalle = proyectos
       .map((p) => {
         const interesados = clientes.filter((c) => c.proyectoInteres === p.nombre).length;
-        const ocupacion = Math.round(((p.unidadesTotal - p.unidadesDisponibles) / p.unidadesTotal) * 100);
-        return `• ${p.nombre}: ${p.unidadesDisponibles} disponibles de ${p.unidadesTotal}, ${ocupacion}% colocado, ${interesados} cliente(s) de la cartera`;
+        const ocupacion = p.unidadesTotal ? Math.round(((p.unidadesTotal - p.unidadesDisponibles) / p.unidadesTotal) * 100) : 0;
+        return `– ${p.nombre}: ${p.unidadesDisponibles} disponibles de ${p.unidadesTotal} (${ocupacion} % vendido), ${interesados} cliente(s) interesados`;
       })
       .join("\n");
-    return `Estado del catálogo de proyectos cargado (confirma disponibilidad antes de ofrecer):\n${detalle}`;
+    return `Inventario actual:\n${detalle}`;
   }
 
   if (/alerta|riesgo|urgente|atencion|seguimiento/.test(pregunta)) {
-    const sinContacto = clientes.filter((c) => c.diasSinContacto >= 3).sort((a, b) => b.diasSinContacto - a.diasSinContacto);
-    if (sinContacto.length === 0) return "No detecto clientes con tres o más días sin contacto en la cartera cargada.";
+    const sinContacto = clientes.filter((c) => c.diasSinContacto >= 3 && c.etapa !== "Cliente").sort((a, b) => b.score - a.score || b.diasSinContacto - a.diasSinContacto);
+    if (sinContacto.length === 0) return "No hay clientes con tres o más días sin contacto.";
     return `Seguimiento prioritario (${sinContacto.length} cliente(s) con 3+ días sin contacto):\n${sinContacto.slice(0, 12).map((c) =>
-      `• ${c.nombre} (${c.id}) — ${c.diasSinContacto} días; ${c.proyectoInteres}; asesor: ${c.asesor}; score ${c.score}/100`
+      `– ${c.nombre} — ${c.diasSinContacto} días sin contacto; ${c.proyectoInteres}; asesor: ${c.asesor}; prioridad ${c.score}/100`
     ).join("\n")}`;
   }
 
   if (/primero|prioridad|hoy|contact/.test(pregunta)) {
     const [top] = priorizarClientes(clientes);
     if (!top) return "No tengo clientes registrados todavía.";
-    return `Contacta primero a ${top.nombre} (${top.id}). Está en etapa "${top.etapa}" con score ${top.score}/100 y ${
+    return `Empieza por ${top.nombre}: está en ${top.etapa.toLowerCase()} con prioridad ${top.score}/100 y ${
       top.diasSinContacto === 0 ? "interacción hoy mismo" : `${top.diasSinContacto} día(s) sin contacto`
-    }. ${top.objeciones.length > 0 ? `Objeción detectada: ${top.objeciones[0]}.` : "Sin objeciones detectadas por ahora."}`;
+    }.${top.scoreRazon ? ` ${top.scoreRazon}` : ""}`;
   }
 
   if (/ofre[cz]|qu[eé] le digo|c[oó]mo (lo )?convenzo/.test(pregunta)) {
@@ -149,7 +149,7 @@ export function responderCopiloto(preguntaOriginal: string, clientes: Cliente[])
       const objecion = cliente.objeciones[0];
       return `Para ${cliente.nombre}, la objeción detectada es "${objecion}". Te sugiero ${sugerenciaPorObjecion(objecion)}.`;
     }
-    return "Dime el nombre del cliente y te digo qué objeción tiene registrada y cómo abordarla.";
+    return "¿De qué cliente quieres revisar los temas pendientes?";
   }
 
   if (/objeci/.test(pregunta)) {
@@ -178,7 +178,7 @@ export function responderCopiloto(preguntaOriginal: string, clientes: Cliente[])
     const enReserva = clientes.filter((c) => c.etapa === "Reserva");
     if (enReserva.length === 0) return "No hay clientes en etapa de reserva en este momento.";
     return `Reservas registradas (${enReserva.length}):\n${enReserva.map((c) =>
-      `• ${c.nombre} (${c.id}) — ${c.proyectoInteres}; asesor: ${c.asesor}; score ${c.score}/100`
+      `– ${c.nombre} — ${c.proyectoInteres}; asesor: ${c.asesor}; prioridad ${c.score}/100`
     ).join("\n")}`;
   }
 
@@ -186,11 +186,18 @@ export function responderCopiloto(preguntaOriginal: string, clientes: Cliente[])
     const reservas = clientes.filter((c) => c.etapa === "Reserva").length;
     const visitas = clientes.filter((c) => c.etapa === "Visita agendada").length;
     const calientes = clientes.filter((c) => c.scoreLevel === "Alta").length;
-    const seguimiento = clientes.filter((c) => c.diasSinContacto >= 3).length;
+    const seguimiento = clientes.filter((c) => c.diasSinContacto >= 3 && c.etapa !== "Cliente").length;
     const conPresupuesto = clientes.filter((c) => c.presupuesto > 0);
     const presupuestoPromedio = conPresupuesto.reduce((acc, c) => acc + c.presupuesto, 0) / (conPresupuesto.length || 1);
-    return `Resumen de la cartera cargada: ${clientes.length} cliente(s), ${calientes} con score alto, ${visitas} visita(s) agendada(s), ${reservas} reserva(s) y ${seguimiento} seguimiento(s) pendiente(s). El presupuesto declarado promedio es ${fmtSoles(Math.round(presupuestoPromedio))}; no representa ventas ni ingresos.`;
+    return `Hoy la cartera tiene ${clientes.length} cliente(s): ${calientes} con prioridad alta, ${visitas} con visita agendada, ${reservas} en reserva y ${seguimiento} con seguimiento pendiente. El presupuesto promedio declarado es ${fmtSoles(Math.round(presupuestoPromedio))}.`;
   }
 
-  return "Puedo generar resúmenes ejecutivos, listar clientes por etapa, asesor, proyecto, score u origen, revisar seguimientos pendientes, reservas, objeciones e inventario cargado. Los datos no equivalen a ventas confirmadas ni a disponibilidad en tiempo real.";
+  const cliente = buscarClientePorNombre(clientes, pregunta);
+  if (cliente) {
+    return `${cliente.nombre}: ${cliente.etapa.toLowerCase()} en ${cliente.proyectoInteres}, asesor ${cliente.asesor}, prioridad ${cliente.score}/100, ${
+      cliente.diasSinContacto === 0 ? "contactado hoy" : `${cliente.diasSinContacto} día(s) sin contacto`
+    }.${cliente.scoreRazon ? ` ${cliente.scoreRazon}` : ""}`;
+  }
+
+  return "Puedo revisar clientes, seguimientos, reservas y proyectos. Prueba con «¿a quién contacto hoy?», «lista las reservas» o «¿cómo está el inventario?».";
 }

@@ -19,6 +19,7 @@ public final class WhatsAppDtos {
     public record ConversationResponse(
             Long id,
             Long clientId,
+            String channel,
             String clientName,
             String phone,
             String advisorName,

@@ -19,7 +19,7 @@ EMPRESA = {
 PROYECTOS = [
     {
         "nombre": "Residencial San Isidro",
-        "ubicacion": "San Isidro, La Joya, Arequipa — pista a San Isidro",
+        "ubicacion": "San Isidro, La Joya, Arequipa (pista a San Isidro)",
         "zona": "La Joya",
         "distrito": "La Joya",
         "estado": "Preventa",
@@ -35,7 +35,7 @@ PROYECTOS = [
     },
     {
         "nombre": "El Naranjal",
-        "ubicacion": "San Isidro, La Joya, Arequipa — al frente de la campiña",
+        "ubicacion": "San Isidro, La Joya, Arequipa (frente a la campiña)",
         "zona": "La Joya",
         "distrito": "La Joya",
         "estado": "Últimos lotes",
@@ -47,98 +47,7 @@ PROYECTOS = [
             "Últimos lotes disponibles frente a la campiña de La Joya, con tamaños "
             "desde 200 m² hasta 525 m² para quienes buscan más terreno."
         ),
-        "perfil_comercial": "Alternativa para quien busca precio competitivo, campiña y más espacio. Tiene solo 11 unidades disponibles. Si pregunta por colegios, confirma la ruta exacta antes de asegurar cualquier distancia.",
-    },
-    {
-        "nombre": "Alto La Joya",
-        "ubicacion": "Sector El Triunfo, La Joya, Arequipa",
-        "zona": "La Joya",
-        "distrito": "La Joya",
-        "estado": "Preventa",
-        "lote_min_m2": 120,
-        "lote_max_m2": 240,
-        "unidades_disponibles": 176,
-        "precio_desde": 11900,
-        "descripcion": "Catálogo demo de lotes en preventa para vivienda futura o inversión. Es la entrada más accesible dentro de La Joya, desde 120 m².",
-        "perfil_comercial": "Opción de entrada para presupuesto cuidado e inversión. No inventes colegios o servicios; la cercanía se valida con un asesor.",
-    },
-    {
-        "nombre": "Valle Colorado",
-        "ubicacion": "Sector semi-rural de Cerro Colorado, Arequipa",
-        "zona": "Cerro Colorado",
-        "distrito": "Cerro Colorado",
-        "estado": "Preventa",
-        "lote_min_m2": 150,
-        "lote_max_m2": 300,
-        "unidades_disponibles": 132,
-        "precio_desde": 18900,
-        "descripcion": "Catálogo demo de terrenos urbanizables en el eje norte, para quien evalúa Cerro Colorado y busca conectividad.",
-        "perfil_comercial": "Alternativa para evaluar crecimiento y conectividad en Cerro Colorado, con metraje intermedio. Confirma colegios y tiempos de traslado.",
-    },
-    {
-        "nombre": "Pampa de Yura",
-        "ubicacion": "Pampa de Arrieros, Yura, Arequipa",
-        "zona": "Yura",
-        "distrito": "Yura",
-        "estado": "Preventa",
-        "lote_min_m2": 200,
-        "lote_max_m2": 500,
-        "unidades_disponibles": 258,
-        "precio_desde": 9900,
-        "descripcion": "Catálogo demo de lotes amplios para inversión de mediano plazo, con precio desde S/ 9,900.",
-        "perfil_comercial": "Una de las opciones más económicas y amplias para inversión. No la presentes como cercana a colegios sin confirmación.",
-    },
-    {
-        "nombre": "Uchumayo Campiña",
-        "ubicacion": "Valle de Uchumayo, Arequipa",
-        "zona": "Uchumayo",
-        "distrito": "Uchumayo",
-        "estado": "Preventa",
-        "lote_min_m2": 180,
-        "lote_max_m2": 360,
-        "unidades_disponibles": 87,
-        "precio_desde": 22900,
-        "descripcion": "Catálogo demo de lotes con entorno de campiña y cercanía al eje metropolitano.",
-        "perfil_comercial": "Para quien quiere campiña y amplitud sin alejarse tanto del entorno urbano. Confirma colegios según la ruta.",
-    },
-    {
-        "nombre": "Sachaca Horizonte",
-        "ubicacion": "Sector de Sachaca, Arequipa",
-        "zona": "Sachaca",
-        "distrito": "Sachaca",
-        "estado": "Últimos lotes",
-        "lote_min_m2": 140,
-        "lote_max_m2": 260,
-        "unidades_disponibles": 18,
-        "precio_desde": 31900,
-        "descripcion": "Catálogo demo de últimos lotes en una zona consolidada. Quedan 18 unidades.",
-        "perfil_comercial": "Para quien prioriza Sachaca y una zona consolidada, con disponibilidad limitada. Confirma servicios y colegios.",
-    },
-    {
-        "nombre": "Terrazas de Tiabaya",
-        "ubicacion": "Valle de Tiabaya, Arequipa",
-        "zona": "Tiabaya",
-        "distrito": "Tiabaya",
-        "estado": "Preventa",
-        "lote_min_m2": 160,
-        "lote_max_m2": 320,
-        "unidades_disponibles": 119,
-        "precio_desde": 20500,
-        "descripcion": "Catálogo demo de terrenos para inversión y vivienda futura, con lotes de metraje intermedio.",
-        "perfil_comercial": "Alternativa equilibrada para evaluar Tiabaya, vivienda futura o inversión. Confirma rutas y servicios.",
-    },
-    {
-        "nombre": "Mirador de Chiguata",
-        "ubicacion": "Acceso a Chiguata, Arequipa",
-        "zona": "Chiguata",
-        "distrito": "Chiguata",
-        "estado": "Preventa",
-        "lote_min_m2": 250,
-        "lote_max_m2": 600,
-        "unidades_disponibles": 191,
-        "precio_desde": 8700,
-        "descripcion": "Catálogo demo de lotes de mayor metraje para inversión de largo plazo, descanso o proyecto de campo.",
-        "perfil_comercial": "La opción para quien prioriza terreno grande y horizonte de largo plazo. No prometas colegios cercanos sin validar la ubicación.",
+        "perfil_comercial": "Alternativa para quien busca precio competitivo, campiña y más espacio. Quedan pocas unidades. Si pregunta por colegios, confirma la ruta exacta antes de asegurar cualquier distancia.",
     },
 ]
 
@@ -149,10 +58,15 @@ PLANES_PAGO = [
     {"nombre": "Financiamiento bancario", "descripcion": "Crédito a más largo plazo (hasta 60 meses) mediante una entidad financiera asociada, tasa referencial 14% anual."},
 ]
 
-# Los demás elementos de PROYECTOS son datos de demostración o pendientes de
-# validación; no deben aparecer en respuestas destinadas a clientes.
-PROYECTOS_APROBADOS_CHAT = [
-    p for p in PROYECTOS if p["nombre"] in {"Residencial San Isidro", "El Naranjal"}
+# Proyectos que Araca comercializa hoy. Precio y disponibilidad se actualizan desde
+# el catálogo del backend (ver app/services/catalogo.py); estos valores son el respaldo.
+PROYECTOS_APROBADOS_CHAT = PROYECTOS
+
+# Nombres que circularon en material antiguo y que Araca no comercializa.
+# Si alguien los pregunta, el chat aclara que no tiene información y ofrece los vigentes.
+PROYECTOS_NO_COMERCIALIZADOS = [
+    "Alto La Joya", "Valle Colorado", "Pampa de Yura", "Uchumayo Campiña",
+    "Sachaca Horizonte", "Terrazas de Tiabaya", "Mirador de Chiguata",
 ]
 
 

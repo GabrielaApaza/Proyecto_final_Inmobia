@@ -28,7 +28,7 @@ Chrome
   │    ├─ login/CRM                   └─ datos permitidos del chat
   │    └─ WhatsApp
   v
-PostgreSQL (5432) o H2 en perfil local
+PostgreSQL (5432)
 ```
 
 La interfaz y la IA no necesitan que el navegador se conecte directamente a xAI.
@@ -45,7 +45,8 @@ monta React, carga los estilos y presenta [`../inmobiai-frontend/src/App.tsx`](.
 | [`../inmobiai-frontend/src/pages/`](../inmobiai-frontend/src/pages/) | Una página por área: Dashboard, Clientes, Proyectos, Conversaciones, Recomendador, Estadísticas y más. | Para cambiar el contenido o comportamiento de una página. |
 | [`../inmobiai-frontend/src/components/Layout.tsx`](../inmobiai-frontend/src/components/Layout.tsx) | Marco compartido: menú, encabezado, acceso a chat y navegación lateral. | Para agregar o renombrar un elemento del menú. |
 | [`../inmobiai-frontend/src/components/ui.tsx`](../inmobiai-frontend/src/components/ui.tsx) | Componentes visuales compartidos, como paneles. | Para cambiar un patrón visual reutilizado. |
-| [`../inmobiai-frontend/src/data/mockData.ts`](../inmobiai-frontend/src/data/mockData.ts) | Datos de demostración que varias pantallas usan localmente. | Para cambiar datos de demostración; esto no modifica automáticamente la base de datos. |
+| [`../inmobiai-frontend/src/lib/catalogo.ts`](../inmobiai-frontend/src/lib/catalogo.ts) | Datos de contacto, formas de pago y catálogo de proyectos (se actualiza desde el backend). | Para cambiar el teléfono, la dirección o las formas de pago. |
+| [`../inmobiai-frontend/src/lib/hooks/useApi.ts`](../inmobiai-frontend/src/lib/hooks/useApi.ts) | Consultas autenticadas al backend con caché (React Query). | Para conectar una pantalla nueva a la API. |
 | [`../inmobiai-frontend/src/lib/state/AppStateContext.tsx`](../inmobiai-frontend/src/lib/state/AppStateContext.tsx) | Estado en memoria compartido para prospectos/visitas de la interfaz. | Para cambiar cómo se comparte estado entre páginas. |
 | [`../inmobiai-frontend/src/lib/auth/AuthContext.tsx`](../inmobiai-frontend/src/lib/auth/AuthContext.tsx) | Estado y operaciones de sesión del usuario. | Para revisar el inicio/cierre de sesión del frontend. |
 | [`../inmobiai-frontend/src/lib/theme/ThemeContext.tsx`](../inmobiai-frontend/src/lib/theme/ThemeContext.tsx) y [`../inmobiai-frontend/src/index.css`](../inmobiai-frontend/src/index.css) | Tema y tokens/estilos globales. | Para cambiar colores o estilos globales. |
@@ -89,9 +90,12 @@ pero su interfaz y su lógica de interacción son diferentes.
 6. El hook muestra la respuesta y el panel presenta el estado, el historial y las
    sugerencias.
 
-El componente lateral no realiza una llamada telefónica ni envía WhatsApp por sí solo.
-La derivación y el registro CRM dependen de la lógica de la interfaz y de las
-integraciones configuradas.
+El panel no inicia una llamada telefónica ni envía mensajes de WhatsApp por sí solo.
+Cuando la persona envía el formulario de seguimiento y acepta el uso de sus datos, el
+backend registra el cliente, el consentimiento y el historial como una conversación
+`CHAT_IA` en el CRM. Esto requiere que el backend esté disponible; no genera una
+notificación externa automática. Si no hay asesor asignado, la interfaz permite continuar
+por WhatsApp con el contexto de la consulta.
 
 ### B. Asistente virtual de voz y texto
 
@@ -107,17 +111,20 @@ El panel procesa cada intervención de esta manera:
    por ejemplo pedir proyecto, nombre, teléfono y día para una visita.
 2. Para preguntas informativas, el panel envía el mensaje y el historial al mismo
    `POST /api/v1/chat-lotes` que utiliza el chat escrito.
-3. Si la persona está completando los datos de una visita, el flujo controlado local
-   sigue recogiendo la información y activa las acciones de estado del CRM.
+3. Si la persona propone una visita, el flujo local recoge el proyecto, nombre, teléfono
+   y día preferido. El día queda pendiente de confirmación y no se considera una visita
+   agendada.
 4. La respuesta se muestra como texto. Si la voz está habilitada, `useSpeechSynthesis.ts`
    le pide al navegador leerla.
 5. Al iniciar voz, `useSpeechRecognition.ts` usa Web Speech API para transcribir
    lo que se dice y envía el texto al panel.
+6. Al enviar el formulario de seguimiento con consentimiento, se registra el historial
+   completo en el CRM para que el equipo pueda continuar la atención.
 
 Archivos de apoyo:
 
 - [`../inmobiai-frontend/src/lib/assistant/voiceEngine.ts`](../inmobiai-frontend/src/lib/assistant/voiceEngine.ts):
-  intenciones, respuestas locales, pasos de captura y acciones de prospecto/visita.
+  intenciones, respuestas locales y captura de datos para solicitar seguimiento de una visita.
 - [`../inmobiai-frontend/src/lib/hooks/useSpeechRecognition.ts`](../inmobiai-frontend/src/lib/hooks/useSpeechRecognition.ts):
   escucha/transcripción mediante el navegador. El navegador puede requerir permiso
   de micrófono y soporte de Web Speech API.
@@ -145,10 +152,10 @@ Antes de cambiar precio, disponibilidad, proyecto o forma de pago, el equipo com
 debe confirmar el dato. El chat no se reentrena con conversaciones de clientes; su
 conocimiento se cambia explícitamente en esta fuente.
 
-El frontend también tiene catálogo para pantallas y reglas locales en
-[`../inmobiai-frontend/src/data/mockData.ts`](../inmobiai-frontend/src/data/mockData.ts)
-y [`../inmobiai-frontend/src/lib/assistant/knowledge.ts`](../inmobiai-frontend/src/lib/assistant/knowledge.ts).
-Esas copias no se sincronizan automáticamente con `conocimiento_lotes.py` ni con PostgreSQL.
+El frontend toma el catálogo de [`../inmobiai-frontend/src/lib/catalogo.ts`](../inmobiai-frontend/src/lib/catalogo.ts),
+que se actualiza con `GET /api/v1/public/proyectos`; el servicio de chat hace lo mismo
+cada 5 minutos. Las descripciones y perfiles comerciales siguen escritos a mano en
+`conocimiento_lotes.py` y en [`../inmobiai-frontend/src/lib/assistant/voiceEngine.ts`](../inmobiai-frontend/src/lib/assistant/voiceEngine.ts).
 Si se necesita una sola fuente dinámica para toda la aplicación, falta implementar esa
 integración de catálogo; editar una copia no actualiza las otras.
 
@@ -206,7 +213,7 @@ Configuración Java:
 - [`../inmobiai-backend/src/main/resources/application.yml`](../inmobiai-backend/src/main/resources/application.yml):
   configuración base y variables de entorno.
 - [`../inmobiai-backend/src/main/resources/application-local.yml`](../inmobiai-backend/src/main/resources/application-local.yml):
-  perfil local con H2 persistente para probar sin PostgreSQL configurado.
+  perfil local: PostgreSQL en `localhost` con las variables `DB_*` y carga de datos iniciales.
 - `inmobiai-backend/pom.xml`: Java 21, Spring Boot 3.3.4 y dependencias Maven.
 
 **WhatsApp real requiere configuración del proveedor:** token, identificador del número,
@@ -251,7 +258,7 @@ el servicio esté levantado.
 - **Java 21 + Spring Boot 3.3**: API REST, seguridad y persistencia JPA.
 - **Python + FastAPI + Pydantic**: API de IA y validación de contratos.
 - **xAI/Grok (opcional)**: generación de respuestas cuando hay una clave válida.
-- **PostgreSQL 16**: base principal configurada en Compose; **H2**: perfil local del backend.
+- **PostgreSQL 16**: base de datos en Compose y en el perfil local del backend.
 - **Flyway**: migraciones de esquema SQL.
 - **Docker Compose**: ejecución conjunta de los servicios.
 
@@ -298,16 +305,18 @@ python -m unittest discover -s tests -v
 
 ### Backend Java
 
-Requiere JDK 21 y Maven instalado. Para iniciar con el perfil local H2:
+Requiere JDK 21, Maven y PostgreSQL con una base `inmobiai`. Para iniciar con el perfil local:
 
 ```powershell
 Set-Location ..\inmobiai-backend
+$env:DB_PASSWORD = "<contraseña del usuario inmobiai>"
+$env:SEED_STAFF_PASSWORD = "<contraseña de 12+ caracteres para el equipo>"
 mvn spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
-Ese perfil almacena sus datos bajo `inmobiai-backend/target/piloto-inmobiai` y
-desactiva Flyway. Para PostgreSQL, omite el perfil `local` y configura `DB_HOST`,
-`DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`.
+Flyway crea las tablas y, con el perfil `local`, se cargan los datos iniciales si la
+cartera está vacía. `DB_HOST`, `DB_PORT`, `DB_NAME` y `DB_USER` tienen valores por
+defecto (`localhost`, `5432`, `inmobiai`, `inmobiai`).
 
 ### Todos los servicios mediante Docker Compose
 
@@ -356,10 +365,8 @@ expone, revócala y genera otra.
 - El endpoint de IA tiene un fallback local; no requiere Grok para responder sobre
   datos conocidos, pero Grok sí requiere `XAI_API_KEY`.
 - El asistente de voz del navegador no es telefonía real.
-- Los datos de algunas pantallas provienen de `mockData.ts`; no todo el CRM está
-  sincronizado con PostgreSQL.
-- H2 facilita una prueba local; no es la base PostgreSQL de producción ni ofrece
-  por sí solo un piloto multiusuario en Internet.
+- Los prospectos y visitas que crea el asistente de voz se guardan solo en la sesión
+  del navegador hasta que el asesor envía la solicitud de seguimiento.
 - WhatsApp requiere credenciales de Meta/Twilio y webhook HTTPS público.
 - La dirección `localhost` solo funciona desde el mismo equipo. Para otros equipos,
   usa la IP vigente de la red y permite el puerto correspondiente; una IP privada

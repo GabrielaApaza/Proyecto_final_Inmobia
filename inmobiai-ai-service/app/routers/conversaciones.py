@@ -6,7 +6,7 @@ a partir del texto de una conversación (WhatsApp, formulario o chat web).
 La versión de producción usaría un modelo de NLP (embeddings + clasificador,
 o un LLM con prompt estructurado) sobre el texto completo del hilo. Esta
 implementación usa reglas de palabras clave para mantener el servicio
-autocontenido y determinístico en la demo.
+autocontenido y determinístico.
 """
 
 import re

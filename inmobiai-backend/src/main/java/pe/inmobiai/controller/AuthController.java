@@ -46,8 +46,8 @@ public class AuthController {
     public ResponseEntity<?> register(@RequestBody AuthDtos.RegisterRequest request) {
         if (request.nombre() == null || request.nombre().isBlank()
                 || request.email() == null || request.email().isBlank()
-                || request.password() == null || request.password().length() < 6) {
-            return ResponseEntity.badRequest().body(Map.of("mensaje", "Completa los datos y usa una contraseña de al menos 6 caracteres."));
+                || request.password() == null || request.password().length() < 8) {
+            return ResponseEntity.badRequest().body(Map.of("mensaje", "Completa los datos y usa una contraseña de al menos 8 caracteres."));
         }
 
         String email = request.email().trim().toLowerCase();

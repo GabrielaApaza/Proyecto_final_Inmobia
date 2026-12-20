@@ -1,5 +1,7 @@
 package pe.inmobiai.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -12,8 +14,8 @@ import java.time.Instant;
 
 /**
  * Representa un cliente o prospecto dentro del CRM.
- * El campo scoreIA es actualizado de forma asíncrona por el microservicio de IA (FastAPI)
- * cada vez que se registra una nueva interacción.
+ * El campo scoreIA guarda la prioridad de seguimiento (0-100) y se recalcula
+ * cuando se registra una nueva interacción.
  */
 @Entity
 @Table(name = "clientes")
@@ -52,7 +54,8 @@ public class Cliente {
     @Enumerated(EnumType.STRING)
     private EtapaComercial etapa;
 
-    // --- Campos alimentados por el microservicio de IA ---
+    // Prioridad de seguimiento calculada por el servicio de análisis.
+    @Column(name = "score_ia")
     private Integer scoreIA;
 
     @Enumerated(EnumType.STRING)
@@ -69,8 +72,14 @@ public class Cliente {
     @Column(name = "whatsapp_id")
     private String whatsappId;
 
+    @JsonIgnore
     @Column(name = "ultimo_mensaje_externo_id")
     private String ultimoMensajeExternoId;
+
+    /** Cuenta del portal vinculada por el equipo; no se expone en la API. */
+    @JsonIgnore
+    @Column(name = "usuario_id")
+    private Long usuarioId;
 
     public enum OrigenLead { WHATSAPP, FORMULARIO_WEB, REFERIDO, LLAMADA, ASESOR_VIRTUAL }
     public enum EtapaComercial { PROSPECTO, CONTACTADO, VISITA_AGENDADA, RESERVA, CLIENTE }

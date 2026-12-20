@@ -1,5 +1,7 @@
 package pe.inmobiai.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,6 +28,8 @@ public class Usuario {
     @Column(nullable = false, unique = true)
     private String email;
 
+    /** Nunca se envía al navegador, aunque el usuario aparezca anidado en otra entidad. */
+    @JsonIgnore
     @Column(nullable = false)
     private String passwordHash;
 
